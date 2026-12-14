@@ -1,0 +1,520 @@
+import Foundation
+import SwiftUI
+import MultipeerConnectivity
+import CoreBluetooth
+
+final class MeshManager: NSObject, ObservableObject {
+    static let serviceType = "pulse-bt"
+    static let bleServiceUUID = CBUUID(string: "A1B2C3D4-E5F6-47A8-9B0C-1D2E3F4A5B6C")
+    static let bleCharUUID = CBUUID(string: "A1B2C3D4-E5F6-47A8-9B0C-1D2E3F4A5B6D")
+
+    @Published var myId: String
+    @Published var myName: String {
+        didSet { UserDefaults.standard.set(myName, forKey: "pulse_name") }
+    }
+    @Published var myAvatar: String {
+        didSet { UserDefaults.standard.set(myAvatar, forKey: "pulse_avatar") }
+    }
+    @Published var defaultTTL: TTLOption = .off
+    @Published var isDiscoverable: Bool = true {
+        didSet { updateDiscoveryState() }
+    }
+
+    @Published var nearbyPeers: [PeerDevice] = []
+    @Published var rooms: [ChatRoom] = []
+    @Published var messagesByChat: [String: [ChatMessage]] = [:]
+
+    // Multipeer
+    private var mcPeerID: MCPeerID!
+    private var mcSession: MCSession!
+    private var mcAdvertiser: MCNearbyServiceAdvertiser!
+    private var mcBrowser: MCNearbyServiceBrowser!
+    private var mcPeersById: [String: MCPeerID] = [:]
+
+    // CoreBluetooth
+    private var centralManager: CBCentralManager!
+    private var peripheralManager: CBPeripheralManager!
+    private var bleCharacteristic: CBMutableCharacteristic?
+    private var discoveredPeripherals: [UUID: CBPeripheral] = [:]
+    private var connectedBLEChars: [UUID: CBCharacteristic] = [:]
+    private var subscribedCentrals: [CBCentral] = []
+
+    private var cleanupTimer: Timer?
+
+    override init() {
+        let savedId = UserDefaults.standard.string(forKey: "pulse_id") ?? UUID().uuidString.prefix(8).lowercased()
+        UserDefaults.standard.set(savedId, forKey: "pulse_id")
+        self.myId = String(savedId)
+        self.myName = UserDefaults.standard.string(forKey: "pulse_name") ?? UIDevice.current.name
+        self.myAvatar = UserDefaults.standard.string(forKey: "pulse_avatar") ?? "⚡️"
+
+        super.init()
+
+        setupMultipeer()
+        setupBLE()
+        startCleanupTimer()
+    }
+
+    private func setupMultipeer() {
+        mcPeerID = MCPeerID(displayName: "\(myName)|\(myId)")
+        mcSession = MCSession(peer: mcPeerID, securityIdentity: nil, encryptionPreference: .required)
+        mcSession.delegate = self
+
+        mcAdvertiser = MCNearbyServiceAdvertiser(
+            peer: mcPeerID,
+            discoveryInfo: ["id": myId, "avatar": myAvatar],
+            serviceType: Self.serviceType
+        )
+        mcAdvertiser.delegate = self
+
+        mcBrowser = MCNearbyServiceBrowser(peer: mcPeerID, serviceType: Self.serviceType)
+        mcBrowser.delegate = self
+
+        if isDiscoverable {
+            mcAdvertiser.startAdvertisingPeer()
+            mcBrowser.startBrowsingForPeers()
+        }
+    }
+
+    private func setupBLE() {
+        centralManager = CBCentralManager(delegate: self, queue: .main)
+        peripheralManager = CBPeripheralManager(delegate: self, queue: .main)
+    }
+
+    private func updateDiscoveryState() {
+        if isDiscoverable {
+            mcAdvertiser.startAdvertisingPeer()
+            mcBrowser.startBrowsingForPeers()
+            if centralManager.state == .poweredOn {
+                centralManager.scanForPeripherals(withServices: [Self.bleServiceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+            }
+            if peripheralManager.state == .poweredOn {
+                startBLEAdvertising()
+            }
+        } else {
+            mcAdvertiser.stopAdvertisingPeer()
+            mcBrowser.stopBrowsingForPeers()
+            centralManager.stopScan()
+            peripheralManager.stopAdvertising()
+        }
+    }
+
+    private func startBLEAdvertising() {
+        peripheralManager.startAdvertising([
+            CBAdvertisementDataServiceUUIDsKey: [Self.bleServiceUUID],
+            CBAdvertisementDataLocalNameKey: myName
+        ])
+    }
+
+    private func startCleanupTimer() {
+        cleanupTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.purgeExpiredMessages()
+        }
+    }
+
+    private func purgeExpiredMessages() {
+        let now = Date()
+        for (chatId, list) in messagesByChat {
+            let filtered = list.filter { msg in
+                if let exp = msg.expiresAt {
+                    return exp > now
+                }
+                return true
+            }
+            if filtered.count != list.count {
+                messagesByChat[chatId] = filtered
+            }
+        }
+    }
+
+    // MARK: - Rooms & Peers
+
+    func openDirectChat(with peer: PeerDevice) -> ChatRoom {
+        if let existing = rooms.first(where: { $0.id == peer.id }) {
+            return existing
+        }
+        let room = ChatRoom(
+            id: peer.id,
+            title: peer.name,
+            avatar: peer.avatar,
+            isGroup: false,
+            memberIds: [peer.id],
+            lastMessageText: "Начните общение",
+            lastMessageDate: Date(),
+            supportsPhotos: peer.transport == .multipeer
+        )
+        rooms.insert(room, at: 0)
+        return room
+    }
+
+    func addNFCPeer(id: String, name: String, avatar: String) {
+        if !nearbyPeers.contains(where: { $0.id == id }) {
+            nearbyPeers.insert(
+                PeerDevice(id: id, name: name, avatar: avatar, transport: .nfc, isConnected: false, lastSeen: Date()),
+                at: 0
+            )
+        }
+        _ = openDirectChat(with: PeerDevice(id: id, name: name, avatar: avatar, transport: .nfc, isConnected: false, lastSeen: Date()))
+    }
+
+    func createGroup(title: String, members: [PeerDevice]) -> ChatRoom {
+        let groupId = "grp_\(UUID().uuidString.prefix(6).lowercased())"
+        let memberIds = members.map { $0.id } + [myId]
+        let room = ChatRoom(
+            id: groupId,
+            title: title,
+            avatar: "👥",
+            isGroup: true,
+            memberIds: memberIds,
+            lastMessageText: "Группа создана",
+            lastMessageDate: Date(),
+            supportsPhotos: members.allSatisfy { $0.transport == .multipeer }
+        )
+        rooms.insert(room, at: 0)
+
+        let packet = WirePacket(
+            t: "group",
+            id: UUID().uuidString,
+            from: myId,
+            name: myName,
+            chat: groupId,
+            body: "Группа «\(title)» создана",
+            ttl: 0,
+            groupTitle: title,
+            members: memberIds,
+            imageBase64: nil
+        )
+        broadcastPacket(packet)
+        return room
+    }
+
+    func clearChat(chatId: String) {
+        messagesByChat[chatId] = []
+        if let idx = rooms.firstIndex(where: { $0.id == chatId }) {
+            rooms[idx].lastMessageText = "Чат очищен"
+        }
+    }
+
+    // MARK: - Sending Messages
+
+    func sendText(_ text: String, in chatId: String, ttl: TTLOption? = nil) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        let activeTTL = (ttl ?? defaultTTL).rawValue
+        let msgId = UUID().uuidString
+        let expiresAt = activeTTL > 0 ? Date().addingTimeInterval(TimeInterval(activeTTL)) : nil
+
+        let msg = ChatMessage(
+            id: msgId,
+            chatId: chatId,
+            senderId: myId,
+            senderName: myName,
+            text: trimmed,
+            imageData: nil,
+            timestamp: Date(),
+            isFromMe: true,
+            status: .sending,
+            ttlSeconds: activeTTL,
+            expiresAt: expiresAt
+        )
+        appendMessage(msg)
+
+        let packet = WirePacket(
+            t: "msg",
+            id: msgId,
+            from: myId,
+            name: myName,
+            chat: chatId,
+            body: trimmed,
+            ttl: activeTTL,
+            groupTitle: nil,
+            members: nil,
+            imageBase64: nil
+        )
+        broadcastPacket(packet)
+    }
+
+    func sendPhoto(_ imageData: Data, in chatId: String, ttl: TTLOption? = nil) {
+        let activeTTL = (ttl ?? defaultTTL).rawValue
+        let msgId = UUID().uuidString
+        let expiresAt = activeTTL > 0 ? Date().addingTimeInterval(TimeInterval(activeTTL)) : nil
+
+        let msg = ChatMessage(
+            id: msgId,
+            chatId: chatId,
+            senderId: myId,
+            senderName: myName,
+            text: "📷 Фото",
+            imageData: imageData,
+            timestamp: Date(),
+            isFromMe: true,
+            status: .sending,
+            ttlSeconds: activeTTL,
+            expiresAt: expiresAt
+        )
+        appendMessage(msg)
+
+        let packet = WirePacket(
+            t: "photo",
+            id: msgId,
+            from: myId,
+            name: myName,
+            chat: chatId,
+            body: "📷 Фото",
+            ttl: activeTTL,
+            groupTitle: nil,
+            members: nil,
+            imageBase64: imageData.base64EncodedString()
+        )
+        sendOverMultipeer(packet)
+    }
+
+    private func broadcastPacket(_ packet: WirePacket) {
+        sendOverMultipeer(packet)
+        sendOverBLE(packet)
+    }
+
+    private func sendOverMultipeer(_ packet: WirePacket) {
+        guard !mcSession.connectedPeers.isEmpty,
+              let data = try? JSONEncoder().encode(packet) else { return }
+        try? mcSession.send(data, toPeers: mcSession.connectedPeers, with: .reliable)
+    }
+
+    private func sendOverBLE(_ packet: WirePacket) {
+        guard packet.t != "photo",
+              let data = try? JSONEncoder().encode(packet) else { return }
+
+        // Write to connected BLE peripherals
+        for (uuid, char) in connectedBLEChars {
+            if let peripheral = discoveredPeripherals[uuid], peripheral.state == .connected {
+                peripheral.writeValue(data, for: char, type: .withResponse)
+            }
+        }
+        // Notify subscribed BLE centrals
+        if let char = bleCharacteristic, !subscribedCentrals.isEmpty {
+            peripheralManager.updateValue(data, for: char, onSubscribedCentrals: subscribedCentrals)
+        }
+    }
+
+    private func handleIncomingData(_ data: Data) {
+        guard let packet = try? JSONDecoder().decode(WirePacket.self, from: data) else { return }
+        DispatchQueue.main.async {
+            switch packet.t {
+            case "ack":
+                self.markDelivered(messageId: packet.id, chatId: packet.chat)
+            case "group":
+                if !self.rooms.contains(where: { $0.id == packet.chat }) {
+                    let room = ChatRoom(
+                        id: packet.chat,
+                        title: packet.groupTitle ?? "Группа",
+                        avatar: "👥",
+                        isGroup: true,
+                        memberIds: packet.members ?? [],
+                        lastMessageText: packet.body,
+                        lastMessageDate: Date(),
+                        supportsPhotos: true
+                    )
+                    self.rooms.insert(room, at: 0)
+                }
+            case "msg", "photo":
+                let targetChatId: String
+                if packet.chat == "global" || packet.chat.hasPrefix("grp_") {
+                    targetChatId = packet.chat
+                } else {
+                    targetChatId = packet.from
+                }
+
+                if targetChatId != "global" && !self.rooms.contains(where: { $0.id == targetChatId }) {
+                    let room = ChatRoom(
+                        id: targetChatId,
+                        title: packet.name,
+                        avatar: "💬",
+                        isGroup: targetChatId.hasPrefix("grp_"),
+                        memberIds: [packet.from],
+                        lastMessageText: packet.body,
+                        lastMessageDate: Date(),
+                        supportsPhotos: packet.t == "photo"
+                    )
+                    self.rooms.insert(room, at: 0)
+                }
+
+                let imgData = packet.imageBase64.flatMap { Data(base64Encoded: $0) }
+                let expiresAt = packet.ttl > 0 ? Date().addingTimeInterval(TimeInterval(packet.ttl)) : nil
+                let msg = ChatMessage(
+                    id: packet.id,
+                    chatId: targetChatId,
+                    senderId: packet.from,
+                    senderName: packet.name,
+                    text: packet.body,
+                    imageData: imgData,
+                    timestamp: Date(),
+                    isFromMe: false,
+                    status: .delivered,
+                    ttlSeconds: packet.ttl,
+                    expiresAt: expiresAt
+                )
+                self.appendMessage(msg)
+
+                // Send delivery receipt
+                let ack = WirePacket(
+                    t: "ack",
+                    id: packet.id,
+                    from: self.myId,
+                    name: self.myName,
+                    chat: packet.chat == "global" ? "global" : self.myId,
+                    body: "",
+                    ttl: 0,
+                    groupTitle: nil,
+                    members: nil,
+                    imageBase64: nil
+                )
+                self.broadcastPacket(ack)
+            default:
+                break
+            }
+        }
+    }
+
+    private func appendMessage(_ msg: ChatMessage) {
+        var list = messagesByChat[msg.chatId] ?? []
+        if !list.contains(where: { $0.id == msg.id }) {
+            list.append(msg)
+            messagesByChat[msg.chatId] = list
+        }
+        if let idx = rooms.firstIndex(where: { $0.id == msg.chatId }) {
+            rooms[idx].lastMessageText = msg.text
+            rooms[idx].lastMessageDate = msg.timestamp
+        }
+    }
+
+    private func markDelivered(messageId: String, chatId: String) {
+        for key in messagesByChat.keys {
+            if let idx = messagesByChat[key]?.firstIndex(where: { $0.id == messageId }) {
+                messagesByChat[key]?[idx].status = .delivered
+            }
+        }
+    }
+
+    private func upsertPeer(id: String, name: String, avatar: String, transport: TransportType, connected: Bool) {
+        DispatchQueue.main.async {
+            if let idx = self.nearbyPeers.firstIndex(where: { $0.id == id }) {
+                self.nearbyPeers[idx].name = name
+                self.nearbyPeers[idx].isConnected = connected
+                self.nearbyPeers[idx].lastSeen = Date()
+            } else {
+                self.nearbyPeers.append(
+                    PeerDevice(id: id, name: name, avatar: avatar, transport: transport, isConnected: connected, lastSeen: Date())
+                )
+            }
+        }
+    }
+}
+
+// MARK: - MultipeerConnectivity Delegates
+extension MeshManager: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCNearbyServiceBrowserDelegate {
+    func session(_ session: MCSession, peer peerID: MCPeerID, didChange state: MCSessionState) {
+        let parts = peerID.displayName.split(separator: "|")
+        let name = parts.first.map(String.init) ?? peerID.displayName
+        let id = parts.count > 1 ? String(parts[1]) : peerID.displayName
+        upsertPeer(id: id, name: name, avatar: "📱", transport: .multipeer, connected: state == .connected)
+    }
+
+    func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
+        handleIncomingData(data)
+    }
+
+    func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
+    func session(_ session: MCSession, didStartReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, with progress: Progress) {}
+    func session(_ session: MCSession, didFinishReceivingResourceWithName resourceName: String, fromPeer peerID: MCPeerID, at localURL: URL?, withError error: Error?) {}
+
+    func advertiser(_ advertiser: MCNearbyServiceAdvertiser, didReceiveInvitationFromPeer peerID: MCPeerID, withContext context: Data?, invitationHandler: @escaping (Bool, MCSession?) -> Void) {
+        invitationHandler(true, mcSession)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, foundPeer peerID: MCPeerID, withDiscoveryInfo info: [String: String]?) {
+        let id = info?["id"] ?? peerID.displayName
+        let avatar = info?["avatar"] ?? "📱"
+        let name = peerID.displayName.split(separator: "|").first.map(String.init) ?? peerID.displayName
+        mcPeersById[id] = peerID
+        upsertPeer(id: id, name: name, avatar: avatar, transport: .multipeer, connected: false)
+        browser.invitePeer(peerID, to: mcSession, withContext: nil, timeout: 10)
+    }
+
+    func browser(_ browser: MCNearbyServiceBrowser, lostPeer peerID: MCPeerID) {}
+}
+
+// MARK: - CoreBluetooth Delegates
+extension MeshManager: CBCentralManagerDelegate, CBPeripheralDelegate, CBPeripheralManagerDelegate {
+    func centralManagerDidUpdateState(_ central: CBCentralManager) {
+        if central.state == .poweredOn && isDiscoverable {
+            central.scanForPeripherals(withServices: [Self.bleServiceUUID], options: nil)
+        }
+    }
+
+    func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
+        discoveredPeripherals[peripheral.identifier] = peripheral
+        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "Android BLE"
+        upsertPeer(id: peripheral.identifier.uuidString, name: name, avatar: "🤖", transport: .ble, connected: false)
+        peripheral.delegate = self
+        central.connect(peripheral, options: nil)
+    }
+
+    func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        upsertPeer(id: peripheral.identifier.uuidString, name: peripheral.name ?? "Android BLE", avatar: "🤖", transport: .ble, connected: true)
+        peripheral.discoverServices([Self.bleServiceUUID])
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverServices error: Error?) {
+        guard let services = peripheral.services else { return }
+        for service in services where service.uuid == Self.bleServiceUUID {
+            peripheral.discoverCharacteristics([Self.bleCharUUID], for: service)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
+        guard let chars = service.characteristics else { return }
+        for char in chars where char.uuid == Self.bleCharUUID {
+            connectedBLEChars[peripheral.identifier] = char
+            peripheral.setNotifyValue(true, for: char)
+        }
+    }
+
+    func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
+        if let data = characteristic.value {
+            handleIncomingData(data)
+        }
+    }
+
+    func peripheralManagerDidUpdateState(_ peripheral: CBPeripheralManager) {
+        guard peripheral.state == .poweredOn else { return }
+        let char = CBMutableCharacteristic(
+            type: Self.bleCharUUID,
+            properties: [.write, .writeWithoutResponse, .notify],
+            value: nil,
+            permissions: [.writeable]
+        )
+        let service = CBMutableService(type: Self.bleServiceUUID, primary: true)
+        service.characteristics = [char]
+        bleCharacteristic = char
+        peripheral.add(service)
+        if isDiscoverable {
+            startBLEAdvertising()
+        }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, central: CBCentral, didSubscribeTo characteristic: CBCharacteristic) {
+        if !subscribedCentrals.contains(where: { $0.identifier == central.identifier }) {
+            subscribedCentrals.append(central)
+        }
+    }
+
+    func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
+        for req in requests {
+            if let data = req.value {
+                handleIncomingData(data)
+            }
+            peripheral.respond(to: req, withResult: .success)
+        }
+    }
+}

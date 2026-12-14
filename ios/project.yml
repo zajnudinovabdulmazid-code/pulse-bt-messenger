@@ -1,0 +1,22 @@
+name: Pulse
+options:
+  bundleIdPrefix: com.pulsebt
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Pulse:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pulsebt.ios
+        PRODUCT_NAME: Pulse
+        INFOPLIST_FILE: Sources/Info.plist
+        SWIFT_VERSION: "5.9"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
