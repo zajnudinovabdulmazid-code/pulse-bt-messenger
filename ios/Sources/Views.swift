@@ -94,8 +94,13 @@ struct RootView: View {
                 .padding(.horizontal, 18)
                 .padding(.bottom, 8)
             }
-            .navigationDestination(item: $activeRoom) { room in
-                ChatDetailView(room: room, isEmbedded: false)
+            .navigationDestination(isPresented: Binding(
+                get: { activeRoom != nil },
+                set: { if !$0 { activeRoom = nil } }
+            )) {
+                if let room = activeRoom {
+                    ChatDetailView(room: room, isEmbedded: false)
+                }
             }
             .sheet(isPresented: $showCreateGroup) {
                 CreateGroupSheet { newRoom in
