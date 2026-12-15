@@ -65,8 +65,8 @@ struct RootView: View {
                 }
                 .tint(.tgAccent)
             } else {
-                // Classic flat bottom panel (Android-style, iOS 16+)
-                VStack(spacing: 0) {
+                // Floating rounded capsule bottom bar (v1.0 style, works on iOS 16+)
+                ZStack(alignment: .bottom) {
                     Group {
                         switch selectedTab {
                         case .radar:
@@ -80,29 +80,46 @@ struct RootView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, 74)
 
-                    VStack(spacing: 0) {
-                        Rectangle().fill(Color.tgDividerDark).frame(height: 0.5)
-                        HStack(spacing: 0) {
-                            ForEach(AppTab.allCases, id: \.self) { tab in
-                                Button {
+                    HStack(spacing: 4) {
+                        ForEach(AppTab.allCases, id: \.self) { tab in
+                            Button {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
                                     selectedTab = tab
-                                } label: {
-                                    VStack(spacing: 4) {
-                                        Image(systemName: tab.icon)
-                                            .font(.system(size: 20, weight: .regular))
-                                        Text(tab.title)
-                                            .font(.tgTabLabel)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.top, 8)
-                                    .padding(.bottom, 6)
-                                    .foregroundColor(selectedTab == tab ? .tgAccent : .tgTextSecondaryDark)
                                 }
+                            } label: {
+                                VStack(spacing: 4) {
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 18, weight: .semibold))
+                                    Text(tab.title)
+                                        .font(.tgTabLabel)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .foregroundColor(selectedTab == tab ? .white : .tgTextSecondaryDark)
+                                .background(
+                                    Group {
+                                        if selectedTab == tab {
+                                            Capsule().fill(Color.tgAccent.opacity(0.28))
+                                        }
+                                    }
+                                )
                             }
                         }
-                        .background(Color.tgSurface1Dark.ignoresSafeArea(edges: .bottom))
                     }
+                    .padding(6)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(.ultraThinMaterial)
+                            .overlay(
+                                Capsule(style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                            )
+                            .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 8)
+                    )
+                    .padding(.horizontal, 18)
+                    .padding(.bottom, 8)
                 }
             }
         }
