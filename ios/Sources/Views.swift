@@ -398,15 +398,26 @@ struct ChatDetailView: View {
                         .background(Color.tgSurface2Dark)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
 
-                    Button {
-                        mesh.sendText(inputText, in: room.id, ttl: selectedTTL)
-                        inputText = ""
-                    } label: {
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 21))
-                            .foregroundColor(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? .tgTextSecondaryDark : .tgAccent)
+                    if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        Button {
+                            mesh.voiceAndNotify.toggleRecording { data in
+                                mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
+                            }
+                        } label: {
+                            Image(systemName: mesh.voiceAndNotify.isRecording ? "stop.circle.fill" : "mic.fill")
+                                .font(.system(size: 22))
+                                .foregroundColor(mesh.voiceAndNotify.isRecording ? .tgDestructive : .tgAccent)
+                        }
+                    } else {
+                        Button {
+                            mesh.sendText(inputText, in: room.id, ttl: selectedTTL)
+                            inputText = ""
+                        } label: {
+                            Image(systemName: "paperplane.fill")
+                                .font(.system(size: 21))
+                                .foregroundColor(.tgAccent)
+                        }
                     }
-                    .disabled(inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 8)
@@ -443,6 +454,7 @@ struct ChatDetailView: View {
 }
 
 struct MessageBubble: View {
+    @EnvironmentObject var mesh: MeshManager
     let msg: ChatMessage
 
     var body: some View {
@@ -462,6 +474,20 @@ struct MessageBubble: View {
                         .scaledToFill()
                         .frame(maxWidth: 220, maxHeight: 220)
                         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                } else if let audio = msg.audioData {
+                    Button {
+                        mesh.voiceAndNotify.playAudio(audio, messageId: msg.id)
+                    } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: mesh.voiceAndNotify.playingMessageId == msg.id ? "stop.circle.fill" : "play.circle.fill")
+                                .font(.system(size: 28))
+                                .foregroundColor(.white)
+                            Text("Голосовое сообщение")
+                                .font(.tgBubbleBody)
+                                .foregroundColor(.white)
+                        }
+                        .padding(.vertical, 2)
+                    }
                 } else {
                     Text(msg.text)
                         .font(.tgBubbleBody)

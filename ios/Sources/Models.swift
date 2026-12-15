@@ -56,13 +56,14 @@ struct PeerDevice: Identifiable, Hashable, Codable {
     var hasPulseApp: Bool = true
 }
 
-struct ChatMessage: Identifiable, Hashable {
+struct ChatMessage: Identifiable, Hashable, Codable {
     let id: String
     let chatId: String
     let senderId: String
     let senderName: String
     let text: String
     let imageData: Data?
+    var audioData: Data? = nil
     let timestamp: Date
     let isFromMe: Bool
     var status: DeliveryStatus
@@ -70,7 +71,7 @@ struct ChatMessage: Identifiable, Hashable {
     var expiresAt: Date?
 }
 
-struct ChatRoom: Identifiable, Hashable {
+struct ChatRoom: Identifiable, Hashable, Codable {
     let id: String
     var title: String
     var avatar: String
@@ -82,7 +83,7 @@ struct ChatRoom: Identifiable, Hashable {
 }
 
 struct WirePacket: Codable {
-    let t: String          // "msg", "ack", "group", "photo"
+    let t: String          // "msg", "ack", "group", "photo", "voice", "kx"
     let id: String
     let from: String
     let name: String
@@ -92,4 +93,6 @@ struct WirePacket: Codable {
     let groupTitle: String?
     let members: [String]?
     let imageBase64: String?
+    var audioBase64: String? = nil
+    var pubKey: String? = nil
 }

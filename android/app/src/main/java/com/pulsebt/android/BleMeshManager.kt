@@ -1,6 +1,8 @@
 package com.pulsebt.android
 
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.bluetooth.*
 import android.bluetooth.le.*
 import android.content.Context
@@ -11,8 +13,10 @@ import android.os.ParcelUuid
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.core.app.NotificationCompat
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.UUID
 
 @SuppressLint("MissingPermission")
@@ -39,6 +43,12 @@ class BleMeshManager(private val context: Context) {
     val rooms = mutableStateListOf<ChatRoom>()
     val messagesByChat = mutableStateMapOf<String, List<ChatMessage>>()
 
+    val crypto = CryptoHelper()
+    private val bleChunker = BLEChunker()
+    private val ecdhPeers = mutableSetOf<String>()
+    private val historyFile = File(context.filesDir, "pulse_history.json")
+    private val notifManager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+
     private val bluetoothManager = context.getSystemService(Context.BLUETOOTH_SERVICE) as BluetoothManager
     private val adapter: BluetoothAdapter? = bluetoothManager.adapter
     private var gattServer: BluetoothGattServer? = null
@@ -56,8 +66,103 @@ class BleMeshManager(private val context: Context) {
     }
 
     init {
+        createNotificationChannel()
+        loadHistory()
         syncNfcProfile()
         mainHandler.post(cleanupRunnable)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel("pulse_messages", "Pulse Messages", NotificationManager.IMPORTANCE_HIGH)
+            notifManager.createNotificationChannel(ch)
+        }
+    }
+
+    private fun showNotification(title: String, body: String) {
+        try {
+            val notif = NotificationCompat.Builder(context, "pulse_messages")
+                .setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .build()
+            notifManager.notify((System.currentTimeMillis() % 10000).toInt(), notif)
+        } catch (_: Exception) {}
+    }
+
+    private fun saveHistory() {
+        try {
+            val root = JSONObject()
+            val roomsArr = JSONArray()
+            rooms.forEach { r ->
+                roomsArr.put(JSONObject().apply {
+                    put("id", r.id)
+                    put("title", r.title)
+                    put("avatar", r.avatar)
+                    put("isGroup", r.isGroup)
+                    put("last", r.lastMessageText)
+                })
+            }
+            root.put("rooms", roomsArr)
+
+            val msgsObj = JSONObject()
+            messagesByChat.forEach { (chatId, list) ->
+                val arr = JSONArray()
+                list.forEach { m ->
+                    arr.put(JSONObject().apply {
+                        put("id", m.id)
+                        put("chatId", m.chatId)
+                        put("senderId", m.senderId)
+                        put("senderName", m.senderName)
+                        put("text", m.text)
+                        put("ts", m.timestamp)
+                        put("me", m.isFromMe)
+                        put("del", m.isDelivered)
+                    })
+                }
+                msgsObj.put(chatId, arr)
+            }
+            root.put("messages", msgsObj)
+            historyFile.writeText(root.toString())
+        } catch (_: Exception) {}
+    }
+
+    private fun loadHistory() {
+        if (!historyFile.exists()) return
+        try {
+            val root = JSONObject(historyFile.readText())
+            val roomsArr = root.optJSONArray("rooms") ?: JSONArray()
+            for (i in 0 until roomsArr.length()) {
+                val r = roomsArr.getJSONObject(i)
+                rooms.add(ChatRoom(r.getString("id"), r.getString("title"), r.optString("avatar", "💬"), r.optBoolean("isGroup"), emptyList(), r.optString("last", "")))
+            }
+            val msgsObj = root.optJSONObject("messages") ?: JSONObject()
+            msgsObj.keys().forEach { chatId ->
+                val arr = msgsObj.getJSONArray(chatId)
+                val list = mutableListOf<ChatMessage>()
+                for (i in 0 until arr.length()) {
+                    val m = arr.getJSONObject(i)
+                    list.add(ChatMessage(m.getString("id"), chatId, m.getString("senderId"), m.getString("senderName"), m.getString("text"), m.optLong("ts"), m.optBoolean("me"), m.optBoolean("del")))
+                }
+                messagesByChat[chatId] = list
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun sendKeyExchange() {
+        val kx = JSONObject().apply {
+            put("t", "kx")
+            put("id", UUID.randomUUID().toString())
+            put("from", myId)
+            put("name", myName.value)
+            put("chat", "global")
+            put("body", "")
+            put("ttl", 0)
+            put("pubKey", crypto.publicKeyBase64)
+        }
+        sendRawChunked(kx.toString().toByteArray(Charsets.UTF_8))
     }
 
     fun updateProfile(name: String, avatar: String) {
@@ -204,10 +309,15 @@ class BleMeshManager(private val context: Context) {
                 desc.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 gatt.writeDescriptor(desc)
             }
+            mainHandler.postDelayed({ sendKeyExchange() }, 400)
         }
 
         override fun onCharacteristicChanged(gatt: BluetoothGatt, characteristic: BluetoothGattCharacteristic) {
-            characteristic.value?.let { handleIncomingBytes(it) }
+            characteristic.value?.let { frame ->
+                bleChunker.receive(frame, gatt.device.address)?.let { assembled ->
+                    handleIncomingBytes(assembled, gatt.device.address)
+                }
+            }
         }
     }
 
@@ -222,7 +332,9 @@ class BleMeshManager(private val context: Context) {
             value: ByteArray?
         ) {
             if (value != null) {
-                handleIncomingBytes(value)
+                bleChunker.receive(value, device.address)?.let { assembled ->
+                    handleIncomingBytes(assembled, device.address)
+                }
             }
             if (responseNeeded) {
                 gattServer?.sendResponse(device, requestId, BluetoothGatt.GATT_SUCCESS, 0, null)
@@ -327,24 +439,34 @@ class BleMeshManager(private val context: Context) {
         broadcastBytes(json.toString().toByteArray(Charsets.UTF_8))
     }
 
-    private fun broadcastBytes(bytes: ByteArray) {
-        val payload = CryptoHelper.encrypt(bytes, encryptionKey.value) ?: bytes
-        connectedGatts.forEach { (addr, gatt) ->
-            remoteChars[addr]?.let { char ->
-                char.value = payload
-                gatt.writeCharacteristic(char)
-            }
-        }
-        messageChar?.let { char ->
-            char.value = payload
-            subscribedDevices.forEach { dev ->
-                gattServer?.notifyCharacteristicChanged(dev, char, false)
-            }
+    private fun broadcastBytes(bytes: ByteArray, peerId: String? = null) {
+        val payload = crypto.encrypt(bytes, peerId, encryptionKey.value) ?: bytes
+        sendRawChunked(payload)
+    }
+
+    private fun sendRawChunked(payload: ByteArray) {
+        val chunks = bleChunker.split(payload)
+        chunks.forEachIndexed { idx, chunk ->
+            mainHandler.postDelayed({
+                connectedGatts.forEach { (addr, gatt) ->
+                    remoteChars[addr]?.let { char ->
+                        char.writeType = BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE
+                        char.value = chunk
+                        gatt.writeCharacteristic(char)
+                    }
+                }
+                messageChar?.let { char ->
+                    char.value = chunk
+                    subscribedDevices.forEach { dev ->
+                        gattServer?.notifyCharacteristicChanged(dev, char, false)
+                    }
+                }
+            }, idx * 25L)
         }
     }
 
-    private fun handleIncomingBytes(bytes: ByteArray) {
-        val decrypted = CryptoHelper.decrypt(bytes, encryptionKey.value) ?: bytes
+    private fun handleIncomingBytes(bytes: ByteArray, senderKey: String = "peer") {
+        val decrypted = crypto.decrypt(bytes, senderKey, encryptionKey.value) ?: bytes
         val str = String(decrypted, Charsets.UTF_8)
         val json = try { JSONObject(str) } catch (_: Exception) { return }
         val type = json.optString("t")
@@ -357,6 +479,13 @@ class BleMeshManager(private val context: Context) {
 
         mainHandler.post {
             when (type) {
+                "kx" -> {
+                    val pub = json.optString("pubKey", "")
+                    if (pub.isNotEmpty() && crypto.deriveSharedKey(from, pub)) {
+                        val isNew = ecdhPeers.add(from)
+                        if (isNew) sendKeyExchange()
+                    }
+                }
                 "ack" -> {
                     messagesByChat.keys.forEach { key ->
                         val list = messagesByChat[key] ?: return@forEach
@@ -390,6 +519,7 @@ class BleMeshManager(private val context: Context) {
                             expiresAt = exp
                         )
                     )
+                    showNotification(name, body)
                     val ack = JSONObject().apply {
                         put("t", "ack")
                         put("id", id)
@@ -412,6 +542,7 @@ class BleMeshManager(private val context: Context) {
         }
         val idx = rooms.indexOfFirst { it.id == msg.chatId }
         if (idx >= 0) rooms[idx] = rooms[idx].copy(lastMessageText = msg.text)
+        saveHistory()
     }
 
     private fun purgeExpiredMessages() {

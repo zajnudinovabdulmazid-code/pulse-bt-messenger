@@ -46,5 +46,7 @@
     <string>Pulse использует NFC для быстрого добавления собеседников касанием.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Pulse нужен доступ к фото, чтобы отправлять картинки в чате.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Pulse нужен доступ к микрофону для записи голосовых сообщений.</string>
 </dict>
 </plist>

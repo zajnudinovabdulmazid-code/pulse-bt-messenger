@@ -26,6 +26,21 @@ final class MeshManager: NSObject, ObservableObject {
     @Published var nearbyPeers: [PeerDevice] = []
     @Published var rooms: [ChatRoom] = []
     @Published var messagesByChat: [String: [ChatMessage]] = [:]
+    @Published var ecdhPeerIds: Set<String> = []
+
+    let crypto = CryptoHelper()
+    let voiceAndNotify = VoiceAndNotifyManager()
+    private let bleChunker = BLEChunker()
+
+    private struct PersistedStore: Codable {
+        let rooms: [ChatRoom]
+        let messages: [String: [ChatMessage]]
+    }
+
+    private var storeURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("pulse_history.json")
+    }
 
     // Multipeer
     private var mcPeerID: MCPeerID!
@@ -54,9 +69,47 @@ final class MeshManager: NSObject, ObservableObject {
 
         super.init()
 
+        loadHistory()
         setupMultipeer()
         setupBLE()
         startCleanupTimer()
+    }
+
+    private func loadHistory() {
+        guard let data = try? Data(contentsOf: storeURL),
+              let store = try? JSONDecoder().decode(PersistedStore.self, from: data) else { return }
+        self.rooms = store.rooms
+        self.messagesByChat = store.messages
+    }
+
+    private func saveHistory() {
+        let store = PersistedStore(rooms: rooms, messages: messagesByChat)
+        if let data = try? JSONEncoder().encode(store) {
+            try? data.write(to: storeURL, options: .atomic)
+        }
+    }
+
+    func sendKeyExchange() {
+        let kx = WirePacket(
+            t: "kx",
+            id: UUID().uuidString,
+            from: myId,
+            name: myName,
+            chat: "global",
+            body: "",
+            ttl: 0,
+            groupTitle: nil,
+            members: nil,
+            imageBase64: nil,
+            audioBase64: nil,
+            pubKey: crypto.publicKeyBase64
+        )
+        // Key exchange packet is sent unencrypted so peers can derive the ECDH key
+        guard let raw = try? JSONEncoder().encode(kx) else { return }
+        if !mcSession.connectedPeers.isEmpty {
+            try? mcSession.send(raw, toPeers: mcSession.connectedPeers, with: .reliable)
+        }
+        sendRawOverBLE(raw)
     }
 
     private func setupMultipeer() {
@@ -197,6 +250,44 @@ final class MeshManager: NSObject, ObservableObject {
         if let idx = rooms.firstIndex(where: { $0.id == chatId }) {
             rooms[idx].lastMessageText = "Чат очищен"
         }
+        saveHistory()
+    }
+
+    func sendVoice(_ audioData: Data, in chatId: String, ttl: TTLOption? = nil) {
+        let activeTTL = (ttl ?? defaultTTL).rawValue
+        let msgId = UUID().uuidString
+        let expiresAt = activeTTL > 0 ? Date().addingTimeInterval(TimeInterval(activeTTL)) : nil
+
+        let msg = ChatMessage(
+            id: msgId,
+            chatId: chatId,
+            senderId: myId,
+            senderName: myName,
+            text: "🎤 Голосовое сообщение",
+            imageData: nil,
+            audioData: audioData,
+            timestamp: Date(),
+            isFromMe: true,
+            status: .sending,
+            ttlSeconds: activeTTL,
+            expiresAt: expiresAt
+        )
+        appendMessage(msg)
+
+        let packet = WirePacket(
+            t: "voice",
+            id: msgId,
+            from: myId,
+            name: myName,
+            chat: chatId,
+            body: "🎤 Голосовое сообщение",
+            ttl: activeTTL,
+            groupTitle: nil,
+            members: nil,
+            imageBase64: nil,
+            audioBase64: audioData.base64EncodedString()
+        )
+        sendOverMultipeer(packet)
     }
 
     // MARK: - Sending Messages
@@ -282,32 +373,42 @@ final class MeshManager: NSObject, ObservableObject {
     private func sendOverMultipeer(_ packet: WirePacket) {
         guard !mcSession.connectedPeers.isEmpty,
               let raw = try? JSONEncoder().encode(packet),
-              let encrypted = CryptoHelper.encrypt(raw, passphrase: encryptionKey) else { return }
+              let encrypted = crypto.encrypt(raw, peerId: packet.chat, passphrase: encryptionKey) else { return }
         try? mcSession.send(encrypted, toPeers: mcSession.connectedPeers, with: .reliable)
     }
 
     private func sendOverBLE(_ packet: WirePacket) {
-        guard packet.t != "photo",
+        guard packet.t != "photo", packet.t != "voice",
               let raw = try? JSONEncoder().encode(packet),
-              let encrypted = CryptoHelper.encrypt(raw, passphrase: encryptionKey) else { return }
+              let encrypted = crypto.encrypt(raw, peerId: packet.chat, passphrase: encryptionKey) else { return }
+        sendRawOverBLE(encrypted)
+    }
 
-        // Write to connected BLE peripherals
-        for (uuid, char) in connectedBLEChars {
-            if let peripheral = discoveredPeripherals[uuid], peripheral.state == .connected {
-                peripheral.writeValue(encrypted, for: char, type: .withResponse)
+    private func sendRawOverBLE(_ payload: Data) {
+        let chunks = bleChunker.split(payload)
+        for chunk in chunks {
+            for (uuid, char) in connectedBLEChars {
+                if let peripheral = discoveredPeripherals[uuid], peripheral.state == .connected {
+                    peripheral.writeValue(chunk, for: char, type: .withoutResponse)
+                }
             }
-        }
-        // Notify subscribed BLE centrals
-        if let char = bleCharacteristic, !subscribedCentrals.isEmpty {
-            peripheralManager.updateValue(encrypted, for: char, onSubscribedCentrals: subscribedCentrals)
+            if let char = bleCharacteristic, !subscribedCentrals.isEmpty {
+                peripheralManager.updateValue(chunk, for: char, onSubscribedCentrals: subscribedCentrals)
+            }
         }
     }
 
-    private func handleIncomingData(_ data: Data) {
-        let decrypted = CryptoHelper.decrypt(data, passphrase: encryptionKey) ?? data
+    private func handleIncomingData(_ data: Data, fromPeerKey: String = "peer") {
+        let decrypted = crypto.decrypt(data, peerId: fromPeerKey, passphrase: encryptionKey) ?? data
         guard let packet = try? JSONDecoder().decode(WirePacket.self, from: decrypted) else { return }
         DispatchQueue.main.async {
             switch packet.t {
+            case "kx":
+                if let pub = packet.pubKey, self.crypto.deriveSharedKey(peerId: packet.from, remotePublicKeyBase64: pub) {
+                    let isNew = !self.ecdhPeerIds.contains(packet.from)
+                    self.ecdhPeerIds.insert(packet.from)
+                    if isNew { self.sendKeyExchange() }
+                }
             case "ack":
                 self.markDelivered(messageId: packet.id, chatId: packet.chat)
             case "group":
@@ -323,8 +424,9 @@ final class MeshManager: NSObject, ObservableObject {
                         supportsPhotos: true
                     )
                     self.rooms.insert(room, at: 0)
+                    self.saveHistory()
                 }
-            case "msg", "photo":
+            case "msg", "photo", "voice":
                 let targetChatId: String
                 if packet.chat == "global" || packet.chat.hasPrefix("grp_") {
                     targetChatId = packet.chat
@@ -341,12 +443,13 @@ final class MeshManager: NSObject, ObservableObject {
                         memberIds: [packet.from],
                         lastMessageText: packet.body,
                         lastMessageDate: Date(),
-                        supportsPhotos: packet.t == "photo"
+                        supportsPhotos: packet.t == "photo" || packet.t == "voice"
                     )
                     self.rooms.insert(room, at: 0)
                 }
 
                 let imgData = packet.imageBase64.flatMap { Data(base64Encoded: $0) }
+                let audData = packet.audioBase64.flatMap { Data(base64Encoded: $0) }
                 let expiresAt = packet.ttl > 0 ? Date().addingTimeInterval(TimeInterval(packet.ttl)) : nil
                 let msg = ChatMessage(
                     id: packet.id,
@@ -355,6 +458,7 @@ final class MeshManager: NSObject, ObservableObject {
                     senderName: packet.name,
                     text: packet.body,
                     imageData: imgData,
+                    audioData: audData,
                     timestamp: Date(),
                     isFromMe: false,
                     status: .delivered,
@@ -362,6 +466,7 @@ final class MeshManager: NSObject, ObservableObject {
                     expiresAt: expiresAt
                 )
                 self.appendMessage(msg)
+                self.voiceAndNotify.sendLocalNotification(title: packet.name, body: packet.body)
 
                 // Send delivery receipt
                 let ack = WirePacket(
@@ -393,6 +498,7 @@ final class MeshManager: NSObject, ObservableObject {
             rooms[idx].lastMessageText = msg.text
             rooms[idx].lastMessageDate = msg.timestamp
         }
+        saveHistory()
     }
 
     private func markDelivered(messageId: String, chatId: String) {
@@ -426,10 +532,15 @@ extension MeshManager: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCN
         let name = parts.first.map(String.init) ?? peerID.displayName
         let id = parts.count > 1 ? String(parts[1]) : peerID.displayName
         upsertPeer(id: id, name: name, avatar: "📱", transport: .multipeer, connected: state == .connected)
+        if state == .connected {
+            sendKeyExchange()
+        }
     }
 
     func session(_ session: MCSession, didReceive data: Data, fromPeer peerID: MCPeerID) {
-        handleIncomingData(data)
+        let parts = peerID.displayName.split(separator: "|")
+        let id = parts.count > 1 ? String(parts[1]) : peerID.displayName
+        handleIncomingData(data, fromPeerKey: id)
     }
 
     func session(_ session: MCSession, didReceive stream: InputStream, withName streamName: String, fromPeer peerID: MCPeerID) {}
@@ -493,12 +604,14 @@ extension MeshManager: CBCentralManagerDelegate, CBPeripheralDelegate, CBPeriphe
         for char in chars where char.uuid == Self.bleCharUUID {
             connectedBLEChars[peripheral.identifier] = char
             peripheral.setNotifyValue(true, for: char)
+            sendKeyExchange()
         }
     }
 
     func peripheral(_ peripheral: CBPeripheral, didUpdateValueFor characteristic: CBCharacteristic, error: Error?) {
-        if let data = characteristic.value {
-            handleIncomingData(data)
+        if let data = characteristic.value,
+           let assembled = bleChunker.receive(data, from: peripheral.identifier.uuidString) {
+            handleIncomingData(assembled, fromPeerKey: peripheral.identifier.uuidString)
         }
     }
 
@@ -527,8 +640,9 @@ extension MeshManager: CBCentralManagerDelegate, CBPeripheralDelegate, CBPeriphe
 
     func peripheralManager(_ peripheral: CBPeripheralManager, didReceiveWrite requests: [CBATTRequest]) {
         for req in requests {
-            if let data = req.value {
-                handleIncomingData(data)
+            if let data = req.value,
+               let assembled = bleChunker.receive(data, from: req.central.identifier.uuidString) {
+                handleIncomingData(assembled, fromPeerKey: req.central.identifier.uuidString)
             }
             peripheral.respond(to: req, withResult: .success)
         }
