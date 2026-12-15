@@ -12,8 +12,17 @@ final class MeshManager: NSObject, ObservableObject {
     @Published var myName: String {
         didSet { UserDefaults.standard.set(myName, forKey: "pulse_name") }
     }
+    @Published var myUsername: String {
+        didSet { UserDefaults.standard.set(myUsername, forKey: "pulse_username") }
+    }
+    @Published var myBio: String {
+        didSet { UserDefaults.standard.set(myBio, forKey: "pulse_bio") }
+    }
     @Published var myAvatar: String {
         didSet { UserDefaults.standard.set(myAvatar, forKey: "pulse_avatar") }
+    }
+    @Published var myAvatarPhotoData: Data? {
+        didSet { UserDefaults.standard.set(myAvatarPhotoData, forKey: "pulse_avatar_photo") }
     }
     @Published var defaultTTL: TTLOption = .off
     @Published var encryptionKey: String {
@@ -64,7 +73,10 @@ final class MeshManager: NSObject, ObservableObject {
         UserDefaults.standard.set(savedId, forKey: "pulse_id")
         self.myId = String(savedId)
         self.myName = UserDefaults.standard.string(forKey: "pulse_name") ?? UIDevice.current.name
+        self.myUsername = UserDefaults.standard.string(forKey: "pulse_username") ?? ""
+        self.myBio = UserDefaults.standard.string(forKey: "pulse_bio") ?? ""
         self.myAvatar = UserDefaults.standard.string(forKey: "pulse_avatar") ?? "⚡️"
+        self.myAvatarPhotoData = UserDefaults.standard.data(forKey: "pulse_avatar_photo")
         self.encryptionKey = UserDefaults.standard.string(forKey: "pulse_enc_key") ?? ""
 
         super.init()
@@ -102,7 +114,10 @@ final class MeshManager: NSObject, ObservableObject {
             members: nil,
             imageBase64: nil,
             audioBase64: nil,
-            pubKey: crypto.publicKeyBase64
+            pubKey: crypto.publicKeyBase64,
+            username: myUsername,
+            bio: myBio,
+            avatar: myAvatar
         )
         // Key exchange packet is sent unencrypted so peers can derive the ECDH key
         guard let raw = try? JSONEncoder().encode(kx) else { return }
@@ -407,6 +422,11 @@ final class MeshManager: NSObject, ObservableObject {
                 if let pub = packet.pubKey, self.crypto.deriveSharedKey(peerId: packet.from, remotePublicKeyBase64: pub) {
                     let isNew = !self.ecdhPeerIds.contains(packet.from)
                     self.ecdhPeerIds.insert(packet.from)
+                    if let idx = self.nearbyPeers.firstIndex(where: { $0.id == packet.from }) {
+                        if let u = packet.username, !u.isEmpty { self.nearbyPeers[idx].username = u }
+                        if let b = packet.bio, !b.isEmpty { self.nearbyPeers[idx].bio = b }
+                        if let a = packet.avatar, !a.isEmpty { self.nearbyPeers[idx].avatar = a }
+                    }
                     if isNew { self.sendKeyExchange() }
                 }
             case "ack":

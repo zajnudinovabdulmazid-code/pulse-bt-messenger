@@ -33,6 +33,8 @@ class BleMeshManager(private val context: Context) {
         prefs.edit().putString("id", it).apply()
     }
     val myName = mutableStateOf(prefs.getString("name", Build.MODEL) ?: "Android")
+    val myUsername = mutableStateOf(prefs.getString("username", "") ?: "")
+    val myBio = mutableStateOf(prefs.getString("bio", "") ?: "")
     val myAvatar = mutableStateOf(prefs.getString("avatar", "🤖") ?: "🤖")
     val useMaterialYou = mutableStateOf(prefs.getBoolean("material_you", false))
     val encryptionKey = mutableStateOf(prefs.getString("enc_key", "") ?: "")
@@ -161,14 +163,19 @@ class BleMeshManager(private val context: Context) {
             put("body", "")
             put("ttl", 0)
             put("pubKey", crypto.publicKeyBase64)
+            put("username", myUsername.value)
+            put("bio", myBio.value)
+            put("avatar", myAvatar.value)
         }
         sendRawChunked(kx.toString().toByteArray(Charsets.UTF_8))
     }
 
-    fun updateProfile(name: String, avatar: String) {
+    fun updateProfile(name: String, avatar: String, username: String = myUsername.value, bio: String = myBio.value) {
         myName.value = name
         myAvatar.value = avatar
-        prefs.edit().putString("name", name).putString("avatar", avatar).apply()
+        myUsername.value = username
+        myBio.value = bio
+        prefs.edit().putString("name", name).putString("avatar", avatar).putString("username", username).putString("bio", bio).apply()
         syncNfcProfile()
     }
 
@@ -483,6 +490,17 @@ class BleMeshManager(private val context: Context) {
                     val pub = json.optString("pubKey", "")
                     if (pub.isNotEmpty() && crypto.deriveSharedKey(from, pub)) {
                         val isNew = ecdhPeers.add(from)
+                        val idx = nearbyPeers.indexOfFirst { it.id == from }
+                        if (idx >= 0) {
+                            val u = json.optString("username", "")
+                            val b = json.optString("bio", "")
+                            val a = json.optString("avatar", "")
+                            nearbyPeers[idx] = nearbyPeers[idx].copy(
+                                username = if (u.isNotEmpty()) u else nearbyPeers[idx].username,
+                                bio = if (b.isNotEmpty()) b else nearbyPeers[idx].bio,
+                                avatar = if (a.isNotEmpty()) a else nearbyPeers[idx].avatar
+                            )
+                        }
                         if (isNew) sendKeyExchange()
                     }
                 }

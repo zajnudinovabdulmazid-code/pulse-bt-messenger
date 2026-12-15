@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        UpdateChecker.checkSilently(this, "1.4.0")
+        UpdateChecker.checkSilently(this, "1.5.0")
 
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(
@@ -460,20 +460,54 @@ fun CreateGroupDialog(mesh: BleMeshManager, onDismiss: () -> Unit, onCreated: (C
 @Composable
 fun SettingsTab(mesh: BleMeshManager) {
     var name by remember { mutableStateOf(mesh.myName.value) }
+    var username by remember { mutableStateOf(mesh.myUsername.value) }
+    var bio by remember { mutableStateOf(mesh.myBio.value) }
     val avatars = listOf("🤖", "⚡️", "🦊", "🚀", "🎧", "👾", "🔥")
+    val cleanUser = username.trim().trimStart('@').lowercase()
+    val userValid = cleanUser.length >= 4 && cleanUser.matches(Regex("^[a-z0-9_]+$"))
+    val userTaken = mesh.nearbyPeers.any { it.username.trim().trimStart('@').lowercase() == cleanUser }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Настройки", fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = {
                         name = it
-                        mesh.updateProfile(it, mesh.myAvatar.value)
+                        mesh.updateProfile(it, mesh.myAvatar.value, username, bio)
                     },
-                    label = { Text("Твоё имя") },
+                    label = { Text("Имя") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = {
+                        username = it
+                        mesh.updateProfile(name, mesh.myAvatar.value, it, bio)
+                    },
+                    label = { Text("@юзернейм") },
+                    supportingText = {
+                        if (cleanUser.isNotEmpty()) {
+                            when {
+                                !userValid -> Text("От 4 символов: латиница, цифры, _", color = Color(0xFFFFB74D))
+                                userTaken -> Text("✗ @$cleanUser занят рядом", color = TelegramColors.Destructive)
+                                else -> Text("✓ @$cleanUser свободен", color = TelegramColors.OnlineGreen)
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = bio,
+                    onValueChange = {
+                        bio = it
+                        mesh.updateProfile(name, mesh.myAvatar.value, username, it)
+                    },
+                    label = { Text("О себе (описание)") },
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

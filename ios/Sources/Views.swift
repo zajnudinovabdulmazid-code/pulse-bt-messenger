@@ -195,12 +195,20 @@ struct RadarView: View {
                                     }
                                 }
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text(peer.name)
-                                        .font(.tgContactName)
-                                        .foregroundColor(.tgTextPrimaryDark)
-                                    Text("🔒 \(peer.transport.rawValue)")
+                                    HStack(spacing: 6) {
+                                        Text(peer.name)
+                                            .font(.tgContactName)
+                                            .foregroundColor(.tgTextPrimaryDark)
+                                        if !peer.username.isEmpty {
+                                            Text("@\(peer.username.trimmingCharacters(in: CharacterSet(charactersIn: "@")))")
+                                                .font(.caption)
+                                                .foregroundColor(.tgAccentLight)
+                                        }
+                                    }
+                                    Text(!peer.bio.isEmpty ? peer.bio : "🔒 \(peer.transport.rawValue)")
                                         .font(.tgMessagePreview)
-                                        .foregroundColor(.tgAccentLight)
+                                        .foregroundColor(.tgTextSecondaryDark)
+                                        .lineLimit(1)
                                 }
                                 Spacer()
                             }
@@ -591,22 +599,62 @@ struct CreateGroupSheet: View {
 struct SettingsView: View {
     @EnvironmentObject var mesh: MeshManager
     @Binding var menuStyleRaw: String
+    @State private var avatarPickerItem: PhotosPickerItem?
     let avatars = ["⚡️", "🦊", "🚀", "🎧", "👾", "🌊", "🔥", "🌙"]
 
     var body: some View {
         List {
             Section("Профиль") {
-                TextField("Твоё имя", text: $mesh.myName)
+                HStack(spacing: 14) {
+                    PhotosPicker(selection: $avatarPickerItem, matching: .images) {
+                        if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
+                            Image(uiImage: img)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 60, height: 60)
+                                .clipShape(Circle())
+                        } else {
+                            Text(mesh.myAvatar)
+                                .font(.system(size: 30))
+                                .frame(width: 60, height: 60)
+                                .background(Color.tgSurface2Dark)
+                                .clipShape(Circle())
+                        }
+                    }
+                    .onChange(of: avatarPickerItem) { item in
+                        Task {
+                            if let data = try? await item?.loadTransferable(type: Data.self) {
+                                await MainActor.run { mesh.myAvatarPhotoData = data }
+                            }
+                        }
+                    }
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        TextField("Имя", text: $mesh.myName)
+                            .font(.tgContactName)
+                        TextField("@юзернейм", text: $mesh.myUsername)
+                            .font(.tgMessagePreview)
+                            .foregroundColor(.tgAccentLight)
+                            .textInputAutocapitalization(.never)
+                        usernameStatusView
+                    }
+                }
+                .padding(.vertical, 4)
+
+                TextField("О себе (описание)", text: $mesh.myBio)
+                    .font(.tgMessagePreview)
+
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 10) {
                         ForEach(avatars, id: \.self) { emoji in
                             Button {
+                                mesh.myAvatarPhotoData = nil
                                 mesh.myAvatar = emoji
                             } label: {
                                 Text(emoji)
                                     .font(.title2)
                                     .padding(8)
-                                    .background(mesh.myAvatar == emoji ? Color.tgAccent.opacity(0.35) : Color.tgSurface2Dark)
+                                    .background(mesh.myAvatar == emoji && mesh.myAvatarPhotoData == nil ? Color.tgAccent.opacity(0.35) : Color.tgSurface2Dark)
                                     .clipShape(Circle())
                             }
                         }
@@ -643,5 +691,27 @@ struct SettingsView: View {
         .scrollContentBackground(.hidden)
         .background(Color.tgCanvasDark)
         .navigationTitle("Настройки")
+    }
+
+    @ViewBuilder
+    private var usernameStatusView: some View {
+        let clean = mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        if !clean.isEmpty {
+            let valid = clean.count >= 4 && clean.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil
+            let taken = mesh.nearbyPeers.contains { $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == clean }
+            if !valid {
+                Text("От 4 символов: латиница, цифры, _")
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+            } else if taken {
+                Text("✗ @\(clean) занят рядом")
+                    .font(.caption2)
+                    .foregroundColor(.tgDestructive)
+            } else {
+                Text("✓ @\(clean) свободен")
+                    .font(.caption2)
+                    .foregroundColor(.tgOnlineGreen)
+            }
+        }
     }
 }

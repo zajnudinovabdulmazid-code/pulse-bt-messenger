@@ -49,6 +49,8 @@ enum TTLOption: Int, CaseIterable, Identifiable, Codable {
 struct PeerDevice: Identifiable, Hashable, Codable {
     let id: String
     var name: String
+    var username: String = ""
+    var bio: String = ""
     var avatar: String
     var transport: TransportType
     var isConnected: Bool
@@ -95,4 +97,7 @@ struct WirePacket: Codable {
     let imageBase64: String?
     var audioBase64: String? = nil
     var pubKey: String? = nil
+    var username: String? = nil
+    var bio: String? = nil
+    var avatar: String? = nil
 }

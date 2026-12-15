@@ -12,6 +12,8 @@ enum class TTLOption(val seconds: Int, val label: String) {
 data class PeerDevice(
     val id: String,
     val name: String,
+    val username: String = "",
+    val bio: String = "",
     val avatar: String = "📱",
     val isConnected: Boolean = false,
     val transportLabel: String = "BLE",
