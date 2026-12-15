@@ -209,8 +209,28 @@ fun RadarTab(mesh: BleMeshManager, nfcStatus: String, onOpenRoom: (ChatRoom) -> 
 
         Spacer(Modifier.height(14.dp))
 
+        val pulsePeers = mesh.nearbyPeers.filter { it.hasPulseApp }
+        val otherPeers = mesh.nearbyPeers.filter { !it.hasPulseApp }
+
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(mesh.nearbyPeers) { peer ->
+            item {
+                Text(
+                    "С приложением Pulse (${pulsePeers.size})",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+            if (pulsePeers.isEmpty()) {
+                item {
+                    Text(
+                        "Ищем устройства с Pulse рядом...",
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    )
+                }
+            }
+            items(pulsePeers) { peer ->
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     shape = RoundedCornerShape(18.dp),
@@ -227,12 +247,40 @@ fun RadarTab(mesh: BleMeshManager, nfcStatus: String, onOpenRoom: (ChatRoom) -> 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(peer.name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
                             Text(
-                                "${peer.transportLabel} • ${if (peer.isConnected) "В сети" else "Рядом"}",
+                                "🔒 ${peer.transportLabel} • ${if (peer.isConnected) "В сети" else "Рядом"}",
                                 fontSize = 12.sp,
-                                color = if (peer.isConnected) Color(0xFF52E08A) else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                color = if (peer.isConnected) TelegramColors.OnlineGreen else MaterialTheme.colorScheme.primary
                             )
                         }
                         Icon(Icons.Default.ChevronRight, null)
+                    }
+                }
+            }
+
+            if (otherPeers.isNotEmpty()) {
+                item {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Другие Bluetooth рядом (${otherPeers.size})",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.55f)
+                    )
+                }
+                items(otherPeers) { peer ->
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.7f)),
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(peer.avatar, fontSize = 20.sp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(peer.name, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                                Text("Нет приложения Pulse", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                            }
+                        }
                     }
                 }
             }
@@ -445,7 +493,7 @@ fun SettingsTab(mesh: BleMeshManager) {
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Тема Material You", fontWeight = FontWeight.SemiBold)
@@ -456,6 +504,18 @@ fun SettingsTab(mesh: BleMeshManager) {
                         onCheckedChange = { mesh.setMaterialYou(it) }
                     )
                 }
+                var encKey by remember { mutableStateOf(mesh.encryptionKey.value) }
+                OutlinedTextField(
+                    value = encKey,
+                    onValueChange = {
+                        encKey = it
+                        mesh.setEncryptionKey(it)
+                    },
+                    label = { Text("🔒 Ключ шифрования AES-256") },
+                    placeholder = { Text("По умолчанию общий") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
             }
         }
     }

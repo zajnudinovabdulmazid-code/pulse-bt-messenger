@@ -137,6 +137,14 @@ struct RadarView: View {
     var onCreateGroup: () -> Void
     @State private var openedRoom: ChatRoom?
 
+    private var pulsePeers: [PeerDevice] {
+        mesh.nearbyPeers.filter { $0.hasPulseApp }
+    }
+
+    private var otherPeers: [PeerDevice] {
+        mesh.nearbyPeers.filter { !$0.hasPulseApp }
+    }
+
     var body: some View {
         List {
             Section {
@@ -161,14 +169,14 @@ struct RadarView: View {
             }
             .listRowBackground(Color.tgSurface1Dark)
 
-            Section("Люди рядом (\(mesh.nearbyPeers.count))") {
-                if mesh.nearbyPeers.isEmpty {
-                    Text("Ищем устройства по Multipeer и BLE...")
+            Section("С приложением Pulse (\(pulsePeers.count))") {
+                if pulsePeers.isEmpty {
+                    Text("Ищем устройства с Pulse по Multipeer и BLE...")
                         .font(.tgMessagePreview)
                         .foregroundColor(.tgTextSecondaryDark)
                         .padding(.vertical, 12)
                 } else {
-                    ForEach(mesh.nearbyPeers) { peer in
+                    ForEach(pulsePeers) { peer in
                         Button {
                             openedRoom = mesh.openDirectChat(with: peer)
                         } label: {
@@ -190,9 +198,9 @@ struct RadarView: View {
                                     Text(peer.name)
                                         .font(.tgContactName)
                                         .foregroundColor(.tgTextPrimaryDark)
-                                    Text(peer.transport.rawValue)
+                                    Text("🔒 \(peer.transport.rawValue)")
                                         .font(.tgMessagePreview)
-                                        .foregroundColor(.tgTextSecondaryDark)
+                                        .foregroundColor(.tgAccentLight)
                                 }
                                 Spacer()
                             }
@@ -202,6 +210,31 @@ struct RadarView: View {
                 }
             }
             .listRowBackground(Color.tgSurface1Dark)
+
+            if !otherPeers.isEmpty {
+                Section("Другие Bluetooth рядом (\(otherPeers.count))") {
+                    ForEach(otherPeers) { peer in
+                        HStack(spacing: 12) {
+                            Text(peer.avatar)
+                                .font(.system(size: 22))
+                                .frame(width: 42, height: 42)
+                                .background(Color.tgSurface2Dark.opacity(0.6))
+                                .clipShape(Circle())
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(peer.name)
+                                    .font(.tgMessagePreview)
+                                    .foregroundColor(.tgTextSecondaryDark)
+                                Text("Нет приложения Pulse")
+                                    .font(.caption)
+                                    .foregroundColor(.tgTextSecondaryDark.opacity(0.7))
+                            }
+                            Spacer()
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+                .listRowBackground(Color.tgSurface1Dark)
+            }
         }
         .scrollContentBackground(.hidden)
         .background(Color.tgCanvasDark)
@@ -569,7 +602,9 @@ struct SettingsView: View {
             }
             .listRowBackground(Color.tgSurface1Dark)
 
-            Section("Приватность и связь") {
+            Section("Приватность и шифрование (AES-256)") {
+                SecureField("Секретный ключ (по умолчанию общий)", text: $mesh.encryptionKey)
+
                 Toggle("Видимость для устройств рядом", isOn: $mesh.isDiscoverable)
                     .tint(.tgAccent)
 

@@ -53,6 +53,7 @@ struct PeerDevice: Identifiable, Hashable, Codable {
     var transport: TransportType
     var isConnected: Bool
     var lastSeen: Date
+    var hasPulseApp: Bool = true
 }
 
 struct ChatMessage: Identifiable, Hashable {

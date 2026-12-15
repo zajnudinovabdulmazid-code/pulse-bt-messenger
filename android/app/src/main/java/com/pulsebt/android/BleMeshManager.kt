@@ -31,6 +31,7 @@ class BleMeshManager(private val context: Context) {
     val myName = mutableStateOf(prefs.getString("name", Build.MODEL) ?: "Android")
     val myAvatar = mutableStateOf(prefs.getString("avatar", "🤖") ?: "🤖")
     val useMaterialYou = mutableStateOf(prefs.getBoolean("material_you", false))
+    val encryptionKey = mutableStateOf(prefs.getString("enc_key", "") ?: "")
     val defaultTTL = mutableStateOf(TTLOption.OFF)
     val isDiscoverable = mutableStateOf(true)
 
@@ -69,6 +70,11 @@ class BleMeshManager(private val context: Context) {
     fun setMaterialYou(enabled: Boolean) {
         useMaterialYou.value = enabled
         prefs.edit().putBoolean("material_you", enabled).apply()
+    }
+
+    fun setEncryptionKey(key: String) {
+        encryptionKey.value = key
+        prefs.edit().putString("enc_key", key).apply()
     }
 
     private fun syncNfcProfile() {
@@ -128,9 +134,8 @@ class BleMeshManager(private val context: Context) {
 
     private fun startScanning() {
         val scanner = adapter?.bluetoothLeScanner ?: return
-        val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(SERVICE_UUID)).build()
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(listOf(filter), settings, scanCallback)
+        scanner.startScan(null, settings, scanCallback)
     }
 
     private val advertiseCallback = object : AdvertiseCallback() {}
@@ -139,13 +144,31 @@ class BleMeshManager(private val context: Context) {
         override fun onScanResult(callbackType: Int, result: ScanResult) {
             val device = result.device ?: return
             val addr = device.address
-            val name = result.scanRecord?.deviceName ?: device.name ?: "Pulse BLE"
+            val uuids = result.scanRecord?.serviceUuids.orEmpty()
+            val hasPulse = uuids.any { it.uuid == SERVICE_UUID }
+            val name = result.scanRecord?.deviceName ?: device.name ?: return
+            if (name.isBlank()) return
+
             mainHandler.post {
-                if (nearbyPeers.none { it.id == addr }) {
-                    nearbyPeers.add(PeerDevice(id = addr, name = name, avatar = "📱", isConnected = false, transportLabel = "BLE"))
+                val idx = nearbyPeers.indexOfFirst { it.id == addr }
+                if (idx >= 0) {
+                    if (hasPulse && !nearbyPeers[idx].hasPulseApp) {
+                        nearbyPeers[idx] = nearbyPeers[idx].copy(hasPulseApp = true, avatar = "📱", transportLabel = "Pulse • BLE")
+                    }
+                } else {
+                    nearbyPeers.add(
+                        PeerDevice(
+                            id = addr,
+                            name = name,
+                            avatar = if (hasPulse) "📱" else "📶",
+                            isConnected = false,
+                            transportLabel = if (hasPulse) "Pulse • BLE" else "Bluetooth",
+                            hasPulseApp = hasPulse
+                        )
+                    )
                 }
             }
-            if (!connectedGatts.containsKey(addr)) {
+            if (hasPulse && !connectedGatts.containsKey(addr)) {
                 val gatt = device.connectGatt(context, false, gattClientCallback)
                 connectedGatts[addr] = gatt
             }
@@ -305,14 +328,15 @@ class BleMeshManager(private val context: Context) {
     }
 
     private fun broadcastBytes(bytes: ByteArray) {
+        val payload = CryptoHelper.encrypt(bytes, encryptionKey.value) ?: bytes
         connectedGatts.forEach { (addr, gatt) ->
             remoteChars[addr]?.let { char ->
-                char.value = bytes
+                char.value = payload
                 gatt.writeCharacteristic(char)
             }
         }
         messageChar?.let { char ->
-            char.value = bytes
+            char.value = payload
             subscribedDevices.forEach { dev ->
                 gattServer?.notifyCharacteristicChanged(dev, char, false)
             }
@@ -320,7 +344,8 @@ class BleMeshManager(private val context: Context) {
     }
 
     private fun handleIncomingBytes(bytes: ByteArray) {
-        val str = String(bytes, Charsets.UTF_8)
+        val decrypted = CryptoHelper.decrypt(bytes, encryptionKey.value) ?: bytes
+        val str = String(decrypted, Charsets.UTF_8)
         val json = try { JSONObject(str) } catch (_: Exception) { return }
         val type = json.optString("t")
         val id = json.optString("id")

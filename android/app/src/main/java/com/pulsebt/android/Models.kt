@@ -14,7 +14,8 @@ data class PeerDevice(
     val name: String,
     val avatar: String = "📱",
     val isConnected: Boolean = false,
-    val transportLabel: String = "BLE"
+    val transportLabel: String = "BLE",
+    val hasPulseApp: Boolean = true
 )
 
 data class ChatMessage(

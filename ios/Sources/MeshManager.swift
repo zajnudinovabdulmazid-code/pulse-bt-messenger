@@ -16,6 +16,9 @@ final class MeshManager: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(myAvatar, forKey: "pulse_avatar") }
     }
     @Published var defaultTTL: TTLOption = .off
+    @Published var encryptionKey: String {
+        didSet { UserDefaults.standard.set(encryptionKey, forKey: "pulse_enc_key") }
+    }
     @Published var isDiscoverable: Bool = true {
         didSet { updateDiscoveryState() }
     }
@@ -47,6 +50,7 @@ final class MeshManager: NSObject, ObservableObject {
         self.myId = String(savedId)
         self.myName = UserDefaults.standard.string(forKey: "pulse_name") ?? UIDevice.current.name
         self.myAvatar = UserDefaults.standard.string(forKey: "pulse_avatar") ?? "⚡️"
+        self.encryptionKey = UserDefaults.standard.string(forKey: "pulse_enc_key") ?? ""
 
         super.init()
 
@@ -86,7 +90,7 @@ final class MeshManager: NSObject, ObservableObject {
             mcAdvertiser.startAdvertisingPeer()
             mcBrowser.startBrowsingForPeers()
             if centralManager.state == .poweredOn {
-                centralManager.scanForPeripherals(withServices: [Self.bleServiceUUID], options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
+                centralManager.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
             }
             if peripheralManager.state == .poweredOn {
                 startBLEAdvertising()
@@ -277,28 +281,31 @@ final class MeshManager: NSObject, ObservableObject {
 
     private func sendOverMultipeer(_ packet: WirePacket) {
         guard !mcSession.connectedPeers.isEmpty,
-              let data = try? JSONEncoder().encode(packet) else { return }
-        try? mcSession.send(data, toPeers: mcSession.connectedPeers, with: .reliable)
+              let raw = try? JSONEncoder().encode(packet),
+              let encrypted = CryptoHelper.encrypt(raw, passphrase: encryptionKey) else { return }
+        try? mcSession.send(encrypted, toPeers: mcSession.connectedPeers, with: .reliable)
     }
 
     private func sendOverBLE(_ packet: WirePacket) {
         guard packet.t != "photo",
-              let data = try? JSONEncoder().encode(packet) else { return }
+              let raw = try? JSONEncoder().encode(packet),
+              let encrypted = CryptoHelper.encrypt(raw, passphrase: encryptionKey) else { return }
 
         // Write to connected BLE peripherals
         for (uuid, char) in connectedBLEChars {
             if let peripheral = discoveredPeripherals[uuid], peripheral.state == .connected {
-                peripheral.writeValue(data, for: char, type: .withResponse)
+                peripheral.writeValue(encrypted, for: char, type: .withResponse)
             }
         }
         // Notify subscribed BLE centrals
         if let char = bleCharacteristic, !subscribedCentrals.isEmpty {
-            peripheralManager.updateValue(data, for: char, onSubscribedCentrals: subscribedCentrals)
+            peripheralManager.updateValue(encrypted, for: char, onSubscribedCentrals: subscribedCentrals)
         }
     }
 
     private func handleIncomingData(_ data: Data) {
-        guard let packet = try? JSONDecoder().decode(WirePacket.self, from: data) else { return }
+        let decrypted = CryptoHelper.decrypt(data, passphrase: encryptionKey) ?? data
+        guard let packet = try? JSONDecoder().decode(WirePacket.self, from: decrypted) else { return }
         DispatchQueue.main.async {
             switch packet.t {
             case "ack":
@@ -396,15 +403,16 @@ final class MeshManager: NSObject, ObservableObject {
         }
     }
 
-    private func upsertPeer(id: String, name: String, avatar: String, transport: TransportType, connected: Bool) {
+    private func upsertPeer(id: String, name: String, avatar: String, transport: TransportType, connected: Bool, hasPulseApp: Bool = true) {
         DispatchQueue.main.async {
             if let idx = self.nearbyPeers.firstIndex(where: { $0.id == id }) {
                 self.nearbyPeers[idx].name = name
                 self.nearbyPeers[idx].isConnected = connected
                 self.nearbyPeers[idx].lastSeen = Date()
+                if hasPulseApp { self.nearbyPeers[idx].hasPulseApp = true }
             } else {
                 self.nearbyPeers.append(
-                    PeerDevice(id: id, name: name, avatar: avatar, transport: transport, isConnected: connected, lastSeen: Date())
+                    PeerDevice(id: id, name: name, avatar: avatar, transport: transport, isConnected: connected, lastSeen: Date(), hasPulseApp: hasPulseApp)
                 )
             }
         }
@@ -448,16 +456,24 @@ extension MeshManager: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate, MCN
 extension MeshManager: CBCentralManagerDelegate, CBPeripheralDelegate, CBPeripheralManagerDelegate {
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .poweredOn && isDiscoverable {
-            central.scanForPeripherals(withServices: [Self.bleServiceUUID], options: nil)
+            central.scanForPeripherals(withServices: nil, options: nil)
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        discoveredPeripherals[peripheral.identifier] = peripheral
-        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? "Android BLE"
-        upsertPeer(id: peripheral.identifier.uuidString, name: name, avatar: "🤖", transport: .ble, connected: false)
-        peripheral.delegate = self
-        central.connect(peripheral, options: nil)
+        let advertisedServices = (advertisementData[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+        let hasPulse = advertisedServices.contains(Self.bleServiceUUID)
+        let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name
+        guard let displayName = name, !displayName.isEmpty else { return }
+
+        if hasPulse {
+            discoveredPeripherals[peripheral.identifier] = peripheral
+            upsertPeer(id: peripheral.identifier.uuidString, name: displayName, avatar: "🤖", transport: .ble, connected: false, hasPulseApp: true)
+            peripheral.delegate = self
+            central.connect(peripheral, options: nil)
+        } else {
+            upsertPeer(id: peripheral.identifier.uuidString, name: displayName, avatar: "📶", transport: .ble, connected: false, hasPulseApp: false)
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect peripheral: CBPeripheral) {
