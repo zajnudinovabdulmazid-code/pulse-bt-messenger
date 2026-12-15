@@ -608,11 +608,16 @@ fun SettingsTab(mesh: BleMeshManager) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
-                    mesh.updateProfile(name, mesh.myAvatar.value, username, bio)
-                    UpdateChecker.claimUsername(username, mesh.myId)
-                    showEditProfile = false
-                }) { Text("Сохранить") }
+                val cleanCurrent = mesh.myUsername.value.trim().trimStart('@').lowercase()
+                val canSave = cleanUser.isEmpty() || cleanUser == cleanCurrent || (userValid && cleanUser != "pulse" && !globalTaken && !localTaken)
+                Button(
+                    onClick = {
+                        mesh.updateProfile(name, mesh.myAvatar.value, cleanUser, bio)
+                        UpdateChecker.claimUsername(cleanUser, mesh.myId)
+                        showEditProfile = false
+                    },
+                    enabled = canSave
+                ) { Text("Сохранить") }
             },
             dismissButton = { TextButton(onClick = { showEditProfile = false }) { Text("Отмена") } }
         )

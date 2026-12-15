@@ -910,7 +910,26 @@ struct EditProfileSheet: View {
     @EnvironmentObject var updater: UpdateChecker
     @Environment(\.dismiss) var dismiss
     @State private var avatarPickerItem: PhotosPickerItem?
+    @State private var draftName: String = ""
+    @State private var draftUsername: String = ""
+    @State private var draftBio: String = ""
     let avatars = ["⚡️", "🦊", "🚀", "🎧", "👾", "🌊", "🔥", "🌙"]
+
+    private var cleanDraftUser: String {
+        draftUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+    }
+
+    private var cleanCurrentUser: String {
+        mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+    }
+
+    private var canSaveUsername: Bool {
+        if cleanDraftUser.isEmpty || cleanDraftUser == cleanCurrentUser { return true }
+        let valid = cleanDraftUser.count >= 4 && cleanDraftUser.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil
+        let globalTaken = updater.globalTakenUsernames.contains(cleanDraftUser)
+        let localTaken = mesh.nearbyPeers.contains { $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == cleanDraftUser }
+        return valid && cleanDraftUser != "pulse" && !globalTaken && !localTaken
+    }
 
     var body: some View {
         NavigationStack {
@@ -964,9 +983,9 @@ struct EditProfileSheet: View {
                 .listRowBackground(Color.tgSurface1Dark)
 
                 Section("Имя и @юзернейм") {
-                    TextField("Имя", text: $mesh.myName)
+                    TextField("Имя", text: $draftName)
                     VStack(alignment: .leading, spacing: 4) {
-                        TextField("@юзернейм", text: $mesh.myUsername)
+                        TextField("@юзернейм", text: $draftUsername)
                             .foregroundColor(.tgAccentLight)
                             .textInputAutocapitalization(.never)
                         usernameStatusView
@@ -975,7 +994,7 @@ struct EditProfileSheet: View {
                 .listRowBackground(Color.tgSurface1Dark)
 
                 Section("О себе") {
-                    TextField("Описание профиля", text: $mesh.myBio)
+                    TextField("Описание профиля", text: $draftBio)
                 }
                 .listRowBackground(Color.tgSurface1Dark)
             }
@@ -983,12 +1002,25 @@ struct EditProfileSheet: View {
             .background(Color.tgCanvasDark)
             .navigationTitle("Редактировать")
             .navigationBarTitleDisplayMode(.inline)
+            .onAppear {
+                draftName = mesh.myName
+                draftUsername = mesh.myUsername
+                draftBio = mesh.myBio
+                updater.fetchGlobalUsernames()
+            }
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Отмена") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Готово") {
-                        updater.claimUsername(mesh.myUsername, deviceId: mesh.myId)
+                        mesh.myName = draftName
+                        mesh.myUsername = cleanDraftUser
+                        mesh.myBio = draftBio
+                        updater.claimUsername(cleanDraftUser, deviceId: mesh.myId)
                         dismiss()
                     }
+                    .disabled(!canSaveUsername)
                 }
             }
         }
@@ -997,12 +1029,16 @@ struct EditProfileSheet: View {
 
     @ViewBuilder
     private var usernameStatusView: some View {
-        let clean = mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        let clean = cleanDraftUser
         if !clean.isEmpty {
             let valid = clean.count >= 4 && clean.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil
             let globalTaken = updater.globalTakenUsernames.contains(clean)
             let localTaken = mesh.nearbyPeers.contains { $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == clean }
-            if !valid {
+            if clean == cleanCurrentUser {
+                Text("✓ Твой текущий @юзернейм")
+                    .font(.caption2)
+                    .foregroundColor(.tgOnlineGreen)
+            } else if !valid {
                 Text("От 4 символов: латиница, цифры, _")
                     .font(.caption2)
                     .foregroundColor(.orange)
