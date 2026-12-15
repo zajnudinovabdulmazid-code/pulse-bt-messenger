@@ -9,18 +9,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 object TelegramColors {
-    val Accent             = Color(0xFF0088CC)
-    val AccentLight        = Color(0xFF40A7E3)
-    val BubbleOutgoing     = Color(0xFF2B86FD)
-    val BubbleIncomingDark = Color(0xFF2A2A2A)
-    val CanvasDark         = Color(0xFF212121)
-    val Surface1Dark       = Color(0xFF1C1C1C)
-    val Surface2Dark       = Color(0xFF2C2C2E)
-    val DividerDark        = Color(0xFF383838)
-    val TextPrimaryDark    = Color(0xFFFFFFFF)
-    val TextSecondaryDark  = Color(0xFF8D8E93)
-    val OnlineGreen        = Color(0xFF4DD364)
-    val Destructive        = Color(0xFFE35561)
+    val Accent             = Color(0xFF4F86FF)
+    val AccentLight        = Color(0xFF7BA4FF)
+    val BubbleOutgoing     = Color(0xFF4F86FF)
+    val BubbleIncomingDark = Color(0xFF1E2433)
+    val CanvasDark         = Color(0xFF0B0D12)
+    val Surface1Dark       = Color(0xFF141822)
+    val Surface2Dark       = Color(0xFF1E2433)
+    val DividerDark        = Color(0xFF262D40)
+    val TextPrimaryDark    = Color(0xFFF3F5F9)
+    val TextSecondaryDark  = Color(0xFF8D96A8)
+    val OnlineGreen        = Color(0xFF52E08A)
+    val Destructive        = Color(0xFFFF6B6B)
 }
 
 object TgSenderColors {
