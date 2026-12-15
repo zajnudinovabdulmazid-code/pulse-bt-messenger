@@ -15,6 +15,9 @@ final class MeshManager: NSObject, ObservableObject {
     @Published var myUsername: String {
         didSet { UserDefaults.standard.set(myUsername, forKey: "pulse_username") }
     }
+    @Published var extraUsernames: [String] {
+        didSet { UserDefaults.standard.set(extraUsernames, forKey: "pulse_extra_usernames") }
+    }
     @Published var myBio: String {
         didSet { UserDefaults.standard.set(myBio, forKey: "pulse_bio") }
     }
@@ -84,6 +87,7 @@ final class MeshManager: NSObject, ObservableObject {
         self.myId = String(savedId)
         self.myName = UserDefaults.standard.string(forKey: "pulse_name") ?? UIDevice.current.name
         self.myUsername = UserDefaults.standard.string(forKey: "pulse_username") ?? ""
+        self.extraUsernames = UserDefaults.standard.stringArray(forKey: "pulse_extra_usernames") ?? []
         self.myBio = UserDefaults.standard.string(forKey: "pulse_bio") ?? ""
         self.myAvatar = UserDefaults.standard.string(forKey: "pulse_avatar") ?? "⚡️"
         self.myAvatarPhotoData = UserDefaults.standard.data(forKey: "pulse_avatar_photo")

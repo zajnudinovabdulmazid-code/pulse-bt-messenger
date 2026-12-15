@@ -132,9 +132,11 @@ struct RootView: View {
 
 struct RadarView: View {
     @EnvironmentObject var mesh: MeshManager
+    @EnvironmentObject var updater: UpdateChecker
     @ObservedObject var nfc: NFCManager
     var onCreateGroup: () -> Void
     @State private var openedRoom: ChatRoom?
+    @State private var searchQuery: String = ""
 
     private var pulsePeers: [PeerDevice] {
         mesh.nearbyPeers.filter { $0.hasPulseApp }
@@ -144,8 +146,65 @@ struct RadarView: View {
         mesh.nearbyPeers.filter { !$0.hasPulseApp }
     }
 
+    private var cleanSearch: String {
+        searchQuery.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+    }
+
+    private var globalMatches: [String] {
+        guard !cleanSearch.isEmpty else { return [] }
+        return updater.globalTakenUsernames.filter { $0.contains(cleanSearch) }.sorted()
+    }
+
     var body: some View {
         List {
+            if !cleanSearch.isEmpty {
+                Section("Поиск по @юзернейму") {
+                    if globalMatches.isEmpty {
+                        Text("Пользователь @\(cleanSearch) не найден")
+                            .font(.tgMessagePreview)
+                            .foregroundColor(.tgTextSecondaryDark)
+                    } else {
+                        ForEach(globalMatches, id: \.self) { uname in
+                            let nearbyMatch = mesh.nearbyPeers.first {
+                                $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == uname
+                            }
+                            HStack(spacing: 12) {
+                                Text(nearbyMatch?.avatar ?? (uname == "pulse" ? "💠" : "👤"))
+                                    .font(.system(size: 22))
+                                    .frame(width: 42, height: 42)
+                                    .background(Color.tgSurface2Dark)
+                                    .clipShape(Circle())
+                                VStack(alignment: .leading, spacing: 2) {
+                                    HStack(spacing: 4) {
+                                        Text("@\(uname)")
+                                            .font(.tgContactName)
+                                            .foregroundColor(.tgTextPrimaryDark)
+                                        if updater.verifiedUsernames.contains(uname) {
+                                            Image(systemName: "checkmark.seal.fill")
+                                                .font(.caption)
+                                                .foregroundColor(.tgAccent)
+                                        }
+                                    }
+                                    Text(nearbyMatch != nil ? "Рядом • Можно написать" : "Вне радиуса Bluetooth")
+                                        .font(.caption)
+                                        .foregroundColor(nearbyMatch != nil ? .tgOnlineGreen : .tgTextSecondaryDark)
+                                }
+                                Spacer()
+                                if let peer = nearbyMatch {
+                                    Button("Написать") {
+                                        openedRoom = mesh.openDirectChat(with: peer)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(.tgAccent)
+                                    .controlSize(.small)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                    }
+                }
+                .listRowBackground(Color.tgSurface1Dark)
+            }
             Section {
                 Button {
                     nfc.startScan()
@@ -246,6 +305,7 @@ struct RadarView: View {
         .scrollContentBackground(.hidden)
         .background(Color.tgCanvasDark)
         .navigationTitle("Рядом")
+        .searchable(text: $searchQuery, prompt: "Поиск по @юзернейму")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onCreateGroup) {
@@ -913,6 +973,7 @@ struct EditProfileSheet: View {
     @State private var draftName: String = ""
     @State private var draftUsername: String = ""
     @State private var draftBio: String = ""
+    @State private var newExtraUsername: String = ""
     let avatars = ["⚡️", "🦊", "🚀", "🎧", "👾", "🌊", "🔥", "🌙"]
 
     private var cleanDraftUser: String {
@@ -997,6 +1058,38 @@ struct EditProfileSheet: View {
                     TextField("Описание профиля", text: $draftBio)
                 }
                 .listRowBackground(Color.tgSurface1Dark)
+
+                if cleanDraftUser == "pulse_creator" || cleanCurrentUser == "pulse_creator" {
+                    Section("Дополнительные юзернеймы (до 7)") {
+                        ForEach(mesh.extraUsernames, id: \.self) { extra in
+                            HStack {
+                                Text("@\(extra)")
+                                    .foregroundColor(.tgAccentLight)
+                                Spacer()
+                                Button(role: .destructive) {
+                                    mesh.extraUsernames.removeAll { $0 == extra }
+                                } label: {
+                                    Image(systemName: "minus.circle.fill")
+                                }
+                            }
+                        }
+                        if mesh.extraUsernames.count < 7 {
+                            HStack {
+                                TextField("Добавить @юзернейм", text: $newExtraUsername)
+                                    .textInputAutocapitalization(.never)
+                                Button("Добавить") {
+                                    let c = newExtraUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+                                    if c.count >= 4, c != "pulse", !mesh.extraUsernames.contains(c) {
+                                        mesh.extraUsernames.append(c)
+                                        newExtraUsername = ""
+                                    }
+                                }
+                                .disabled(newExtraUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).count < 4)
+                            }
+                        }
+                    }
+                    .listRowBackground(Color.tgSurface1Dark)
+                }
             }
             .scrollContentBackground(.hidden)
             .background(Color.tgCanvasDark)
@@ -1097,6 +1190,11 @@ struct SettingsView: View {
                                         .font(.caption)
                                         .foregroundColor(.tgAccent)
                                 }
+                            }
+                            if !mesh.extraUsernames.isEmpty {
+                                Text("Также: " + mesh.extraUsernames.map { "@\($0)" }.joined(separator: ", "))
+                                    .font(.caption2)
+                                    .foregroundColor(.tgTextSecondaryDark)
                             }
                         }
                         if !mesh.myBio.isEmpty {
