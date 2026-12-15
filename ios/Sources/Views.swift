@@ -985,7 +985,10 @@ struct EditProfileSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") { dismiss() }
+                    Button("Готово") {
+                        updater.claimUsername(mesh.myUsername, deviceId: mesh.myId)
+                        dismiss()
+                    }
                 }
             }
         }

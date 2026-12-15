@@ -610,6 +610,7 @@ fun SettingsTab(mesh: BleMeshManager) {
             confirmButton = {
                 Button(onClick = {
                     mesh.updateProfile(name, mesh.myAvatar.value, username, bio)
+                    UpdateChecker.claimUsername(username, mesh.myId)
                     showEditProfile = false
                 }) { Text("Сохранить") }
             },

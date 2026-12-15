@@ -20,10 +20,8 @@ object UpdateChecker {
         "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json" to "application/vnd.github.raw+json",
         "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json" to null
     )
-    private val USERNAME_SOURCES = listOf(
-        "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/usernames.json" to "application/vnd.github.raw+json",
-        "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/usernames.json" to null
-    )
+    private const val SUPABASE_USERNAMES_URL = "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/usernames"
+    private const val SUPABASE_ANON_KEY = "sb_publishable_0vhAeE003BLnS9xK84cAaA_-t_Ykg5M"
 
     fun checkSilently(context: Context, currentVersion: String, onAnnouncement: ((String, String) -> Unit)? = null) {
         if (!hasInternet(context)) return
@@ -75,21 +73,49 @@ object UpdateChecker {
                 }
             }
 
-            for ((urlStr, accept) in USERNAME_SOURCES) {
-                try {
-                    val conn = URL(urlStr).openConnection() as HttpURLConnection
-                    conn.connectTimeout = 8000
-                    conn.readTimeout = 8000
-                    conn.setRequestProperty("User-Agent", "Pulse-Android")
-                    if (accept != null) conn.setRequestProperty("Accept", accept)
-                    if (conn.responseCode == 200) {
-                        val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
-                        json.optJSONArray("reserved")?.let { arr -> for (i in 0 until arr.length()) globalTakenUsernames.add(arr.getString(i).lowercase()) }
-                        json.optJSONArray("taken")?.let { arr -> for (i in 0 until arr.length()) globalTakenUsernames.add(arr.getString(i).lowercase()) }
-                        break
-                    }
-                } catch (_: Exception) {}
+            fetchGlobalUsernamesSync()
+        }.start()
+    }
+
+    private fun fetchGlobalUsernamesSync() {
+        try {
+            val conn = URL("$SUPABASE_USERNAMES_URL?select=username").openConnection() as HttpURLConnection
+            conn.connectTimeout = 8000
+            conn.readTimeout = 8000
+            conn.setRequestProperty("apikey", SUPABASE_ANON_KEY)
+            conn.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
+            if (conn.responseCode == 200) {
+                val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
+                for (i in 0 until arr.length()) {
+                    val u = arr.getJSONObject(i).optString("username", "").lowercase()
+                    if (u.isNotEmpty()) globalTakenUsernames.add(u)
+                }
             }
+        } catch (_: Exception) {}
+    }
+
+    fun claimUsername(rawUsername: String, deviceId: String) {
+        val clean = rawUsername.trim().trimStart('@').lowercase()
+        if (clean.length < 4 || clean == "pulse" || !clean.matches(Regex("^[a-z0-9_]+$"))) return
+        Thread {
+            try {
+                val conn = URL(SUPABASE_USERNAMES_URL).openConnection() as HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.doOutput = true
+                conn.connectTimeout = 8000
+                conn.readTimeout = 8000
+                conn.setRequestProperty("apikey", SUPABASE_ANON_KEY)
+                conn.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
+                conn.setRequestProperty("Content-Type", "application/json")
+                conn.setRequestProperty("Prefer", "resolution=ignore-duplicates")
+                val body = JSONObject().apply {
+                    put("username", clean)
+                    put("device_id", deviceId)
+                }.toString()
+                conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+                conn.responseCode
+                fetchGlobalUsernamesSync()
+            } catch (_: Exception) {}
         }.start()
     }
 
