@@ -52,6 +52,7 @@ final class MeshManager: NSObject, ObservableObject {
 
     let crypto = CryptoHelper()
     let voiceAndNotify = VoiceAndNotifyManager()
+    let onlineRelay = OnlineRelayManager()
     private let bleChunker = BLEChunker()
 
     private struct PersistedStore: Codable {
@@ -99,9 +100,67 @@ final class MeshManager: NSObject, ObservableObject {
         super.init()
 
         loadHistory()
+        setupOnlineRelay()
         setupMultipeer()
         setupBLE()
         startCleanupTimer()
+    }
+
+    private func setupOnlineRelay() {
+        onlineRelay.onMessageReceived = { [weak self] id, fromUser, body in
+            guard let self = self else { return }
+            let chatId = "online_\(fromUser)"
+            if !self.rooms.contains(where: { $0.id == chatId }) {
+                self.rooms.insert(
+                    ChatRoom(id: chatId, title: "@\(fromUser)", avatar: "🌐", isGroup: false, memberIds: [chatId], lastMessageText: body, lastMessageDate: Date(), supportsPhotos: false),
+                    at: 0
+                )
+            }
+            let msg = ChatMessage(
+                id: id,
+                chatId: chatId,
+                senderId: chatId,
+                senderName: "@\(fromUser)",
+                text: body,
+                imageData: nil,
+                timestamp: Date(),
+                isFromMe: false,
+                status: .delivered,
+                ttlSeconds: 0,
+                expiresAt: nil
+            )
+            self.appendMessage(msg)
+            self.voiceAndNotify.sendLocalNotification(title: "@\(fromUser)", body: body)
+        }
+        onlineRelay.onAckReceived = { [weak self] id, delivered in
+            if delivered {
+                self?.markDelivered(messageId: id, chatId: "")
+            }
+        }
+        if !myUsername.isEmpty {
+            onlineRelay.connect(username: myUsername)
+        }
+    }
+
+    func openOnlineChat(username: String) -> ChatRoom {
+        let clean = username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        let chatId = "online_\(clean)"
+        if let existing = rooms.first(where: { $0.id == chatId }) {
+            return existing
+        }
+        let room = ChatRoom(
+            id: chatId,
+            title: "@\(clean)",
+            avatar: "🌐",
+            isGroup: false,
+            memberIds: [chatId],
+            lastMessageText: "Онлайн-чат через сервер Pulse",
+            lastMessageDate: Date(),
+            supportsPhotos: false
+        )
+        rooms.insert(room, at: 0)
+        saveHistory()
+        return room
     }
 
     private func loadHistory() {
@@ -384,6 +443,12 @@ final class MeshManager: NSObject, ObservableObject {
             expiresAt: expiresAt
         )
         appendMessage(msg)
+
+        if chatId.hasPrefix("online_") {
+            let targetUser = String(chatId.dropFirst("online_".count))
+            onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: trimmed)
+            return
+        }
 
         let packet = WirePacket(
             t: "msg",

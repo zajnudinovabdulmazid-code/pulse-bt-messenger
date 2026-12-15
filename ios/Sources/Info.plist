@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>2.2.0</string>
+    <string>3.0.0</string>
     <key>CFBundleVersion</key>
-    <string>23</string>
+    <string>30</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIApplicationSceneManifest</key>
@@ -48,5 +48,10 @@
     <string>Pulse нужен доступ к фото, чтобы отправлять картинки в чате.</string>
     <key>NSMicrophoneUsageDescription</key>
     <string>Pulse нужен доступ к микрофону для записи голосовых сообщений.</string>
+    <key>NSAppTransportSecurity</key>
+    <dict>
+        <key>NSAllowsArbitraryLoads</key>
+        <true/>
+    </dict>
 </dict>
 </plist>

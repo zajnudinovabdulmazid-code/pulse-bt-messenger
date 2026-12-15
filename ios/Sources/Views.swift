@@ -217,6 +217,13 @@ struct RadarView: View {
                                     .buttonStyle(.borderedProminent)
                                     .tint(.tgAccent)
                                     .controlSize(.small)
+                                } else if uname != "pulse" {
+                                    Button("Онлайн") {
+                                        openedRoom = mesh.openOnlineChat(username: uname)
+                                    }
+                                    .buttonStyle(.borderedProminent)
+                                    .tint(.tgAccent)
+                                    .controlSize(.small)
                                 }
                             }
                             .padding(.vertical, 2)
@@ -1134,6 +1141,7 @@ struct EditProfileSheet: View {
                         mesh.myUsername = cleanDraftUser
                         mesh.myBio = draftBio
                         updater.claimUsername(cleanDraftUser, deviceId: mesh.myId)
+                        mesh.onlineRelay.connect(username: cleanDraftUser)
                         dismiss()
                     }
                     .disabled(!canSaveUsername)
