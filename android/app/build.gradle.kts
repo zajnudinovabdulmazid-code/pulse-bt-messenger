@@ -11,8 +11,8 @@ android {
         applicationId = "com.pulsebt.android"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.5.0"
+        versionCode = 20
+        versionName = "2.0.0"
     }
 
     buildTypes {

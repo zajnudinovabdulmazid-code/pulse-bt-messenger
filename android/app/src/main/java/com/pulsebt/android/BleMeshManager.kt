@@ -44,6 +44,8 @@ class BleMeshManager(private val context: Context) {
     val nearbyPeers = mutableStateListOf<PeerDevice>()
     val rooms = mutableStateListOf<ChatRoom>()
     val messagesByChat = mutableStateMapOf<String, List<ChatMessage>>()
+    val stories = mutableStateListOf<PulseStory>()
+    val soundEnabled = mutableStateOf(prefs.getBoolean("sound", true))
 
     val crypto = CryptoHelper()
     private val bleChunker = BLEChunker()
@@ -430,6 +432,46 @@ class BleMeshManager(private val context: Context) {
         }
     }
 
+    fun clearAllHistory() {
+        rooms.clear()
+        messagesByChat.clear()
+        saveHistory()
+    }
+
+    fun postStory(text: String) {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty()) return
+        val story = PulseStory(authorId = myId, authorName = myName.value, authorAvatar = myAvatar.value, text = trimmed)
+        stories.add(0, story)
+        val json = JSONObject().apply {
+            put("t", "story")
+            put("id", story.id)
+            put("from", myId)
+            put("name", myName.value)
+            put("chat", "global")
+            put("body", trimmed)
+            put("ttl", 86400)
+            put("avatar", myAvatar.value)
+        }
+        broadcastBytes(json.toString().toByteArray(Charsets.UTF_8))
+    }
+
+    fun sendPhotoBase64(base64: String, chatId: String) {
+        val msgId = UUID.randomUUID().toString()
+        appendMessage(ChatMessage(id = msgId, chatId = chatId, senderId = myId, senderName = myName.value, text = "📷 Фото", isFromMe = true, imageBase64 = base64))
+        val json = JSONObject().apply {
+            put("t", "photo")
+            put("id", msgId)
+            put("from", myId)
+            put("name", myName.value)
+            put("chat", chatId)
+            put("body", "📷 Фото")
+            put("ttl", 0)
+            put("imageBase64", base64)
+        }
+        broadcastBytes(json.toString().toByteArray(Charsets.UTF_8))
+    }
+
     fun clearChat(chatId: String) {
         messagesByChat[chatId] = emptyList()
         val idx = rooms.indexOfFirst { it.id == chatId }
@@ -539,12 +581,19 @@ class BleMeshManager(private val context: Context) {
                         rooms.add(0, ChatRoom(id = chat, title = title, avatar = "👥", isGroup = true, lastMessageText = body))
                     }
                 }
-                "msg" -> {
+                "story" -> {
+                    if (stories.none { it.id == id }) {
+                        stories.add(0, PulseStory(id = id, authorId = from, authorName = name, authorAvatar = json.optString("avatar", "⚡️"), text = body))
+                    }
+                }
+                "msg", "photo", "voice" -> {
                     val targetChat = if (chat == "global" || chat.startsWith("grp_")) chat else from
                     if (targetChat != "global" && rooms.none { it.id == targetChat }) {
                         rooms.add(0, ChatRoom(id = targetChat, title = name, avatar = "💬", isGroup = targetChat.startsWith("grp_"), lastMessageText = body))
                     }
                     val exp = if (ttl > 0) System.currentTimeMillis() + ttl * 1000L else null
+                    val imgB64 = json.optString("imageBase64", "").ifEmpty { null }
+                    val audB64 = json.optString("audioBase64", "").ifEmpty { null }
                     appendMessage(
                         ChatMessage(
                             id = id,
@@ -555,10 +604,12 @@ class BleMeshManager(private val context: Context) {
                             isFromMe = false,
                             isDelivered = true,
                             ttlSeconds = ttl,
-                            expiresAt = exp
+                            expiresAt = exp,
+                            imageBase64 = imgB64,
+                            audioBase64 = audB64
                         )
                     )
-                    showNotification(name, body)
+                    if (soundEnabled.value) showNotification(name, body)
                     val ack = JSONObject().apply {
                         put("t", "ack")
                         put("id", id)

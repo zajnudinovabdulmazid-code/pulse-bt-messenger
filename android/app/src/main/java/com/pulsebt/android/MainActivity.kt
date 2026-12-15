@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        UpdateChecker.checkSilently(this, "1.6.0") { id, text ->
+        UpdateChecker.checkSilently(this, "2.0.0") { id, text ->
             mesh.deliverOfficialAnnouncement(id, text)
         }
 
@@ -293,13 +293,39 @@ fun RadarTab(mesh: BleMeshManager, nfcStatus: String, onOpenRoom: (ChatRoom) -> 
 
 @Composable
 fun ChatsTab(mesh: BleMeshManager, onOpenRoom: (ChatRoom) -> Unit, onCreateGroup: () -> Unit) {
+    var showCreateStory by remember { mutableStateOf(false) }
+    var viewingStory by remember { mutableStateOf<PulseStory?>(null) }
+
     Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
             Text("Чаты", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            FilledTonalButton(onClick = { showCreateStory = true }) {
+                Text("+ История")
+            }
+            Spacer(Modifier.width(8.dp))
             FilledTonalButton(onClick = onCreateGroup) {
                 Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(4.dp))
                 Text("Группа")
+            }
+        }
+        if (mesh.stories.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                mesh.stories.take(5).forEach { story ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable { viewingStory = story }
+                    ) {
+                        Box(
+                            modifier = Modifier.size(50.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(story.authorAvatar, fontSize = 24.sp)
+                        }
+                        Text(story.authorName, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
             }
         }
         Spacer(Modifier.height(14.dp))
@@ -321,6 +347,29 @@ fun ChatsTab(mesh: BleMeshManager, onOpenRoom: (ChatRoom) -> Unit, onCreateGroup
                 }
             }
         }
+    }
+
+    if (showCreateStory) {
+        var text by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showCreateStory = false },
+            title = { Text("Новая история") },
+            text = { OutlinedTextField(value = text, onValueChange = { text = it }, label = { Text("Текст истории") }) },
+            confirmButton = {
+                Button(onClick = { mesh.postStory(text); showCreateStory = false }, enabled = text.isNotBlank()) { Text("Опубликовать") }
+            },
+            dismissButton = { TextButton(onClick = { showCreateStory = false }) { Text("Отмена") } }
+        )
+    }
+
+    if (viewingStory != null) {
+        val s = viewingStory!!
+        AlertDialog(
+            onDismissRequest = { viewingStory = null },
+            title = { Text("${s.authorAvatar} ${s.authorName}") },
+            text = { Text(s.text, fontSize = 17.sp) },
+            confirmButton = { TextButton(onClick = { viewingStory = null }) { Text("Закрыть") } }
+        )
     }
 }
 
@@ -461,88 +510,110 @@ fun CreateGroupDialog(mesh: BleMeshManager, onDismiss: () -> Unit, onCreated: (C
 
 @Composable
 fun SettingsTab(mesh: BleMeshManager) {
-    var name by remember { mutableStateOf(mesh.myName.value) }
-    var username by remember { mutableStateOf(mesh.myUsername.value) }
-    var bio by remember { mutableStateOf(mesh.myBio.value) }
-    val avatars = listOf("🤖", "⚡️", "🦊", "🚀", "🎧", "👾", "🔥")
-    val cleanUser = username.trim().trimStart('@').lowercase()
-    val userValid = cleanUser.length >= 4 && cleanUser.matches(Regex("^[a-z0-9_]+$"))
-    val userTaken = mesh.nearbyPeers.any { it.username.trim().trimStart('@').lowercase() == cleanUser }
+    var showEditProfile by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Настройки", fontSize = 28.sp, fontWeight = FontWeight.Bold)
-
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = {
-                        name = it
-                        mesh.updateProfile(it, mesh.myAvatar.value, username, bio)
-                    },
-                    label = { Text("Имя") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = username,
-                    onValueChange = {
-                        username = it
-                        mesh.updateProfile(name, mesh.myAvatar.value, it, bio)
-                    },
-                    label = { Text("@юзернейм") },
-                    supportingText = {
-                        if (cleanUser.isNotEmpty()) {
-                            when {
-                                !userValid -> Text("От 4 символов: латиница, цифры, _", color = Color(0xFFFFB74D))
-                                userTaken -> Text("✗ @$cleanUser занят рядом", color = TelegramColors.Destructive)
-                                else -> Text("✓ @$cleanUser свободен", color = TelegramColors.OnlineGreen)
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = bio,
-                    onValueChange = {
-                        bio = it
-                        mesh.updateProfile(name, mesh.myAvatar.value, username, it)
-                    },
-                    label = { Text("О себе (описание)") },
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    avatars.forEach { emoji ->
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(if (mesh.myAvatar.value == emoji) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant)
-                                .clickable { mesh.updateProfile(name, emoji) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(emoji, fontSize = 20.sp)
-                        }
-                    }
-                }
-                Text("Твой ID: ${mesh.myId}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text("Настройки", fontSize = 28.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            IconButton(onClick = { showEditProfile = true }) {
+                Icon(Icons.Default.Edit, contentDescription = "Редактировать профиль", tint = MaterialTheme.colorScheme.primary)
             }
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Row(modifier = Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier.size(56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(mesh.myAvatar.value, fontSize = 28.sp)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(mesh.myName.value, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    if (mesh.myUsername.value.isNotBlank()) {
+                        Text("@${mesh.myUsername.value.trim().trimStart('@')}", fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+                    }
+                    if (mesh.myBio.value.isNotBlank()) {
+                        Text(mesh.myBio.value, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
+                    }
+                }
+            }
+        }
+
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Тема Material You", fontWeight = FontWeight.SemiBold)
                         Text("Динамические цвета системы (Android 12+)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f))
                     }
-                    Switch(
-                        checked = mesh.useMaterialYou.value,
-                        onCheckedChange = { mesh.setMaterialYou(it) }
-                    )
+                    Switch(checked = mesh.useMaterialYou.value, onCheckedChange = { mesh.setMaterialYou(it) })
                 }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Звук уведомлений", modifier = Modifier.weight(1f))
+                    Switch(checked = mesh.soundEnabled.value, onCheckedChange = { mesh.soundEnabled.value = it })
+                }
+                TextButton(onClick = { mesh.clearAllHistory() }) {
+                    Text("Очистить всю историю чатов", color = TelegramColors.Destructive)
+                }
+                Text("Версия Pulse: 2.0.0", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
             }
         }
+    }
+
+    if (showEditProfile) {
+        var name by remember { mutableStateOf(mesh.myName.value) }
+        var username by remember { mutableStateOf(mesh.myUsername.value) }
+        var bio by remember { mutableStateOf(mesh.myBio.value) }
+        val avatars = listOf("🤖", "⚡️", "🦊", "🚀", "🎧", "👾", "🔥")
+        val cleanUser = username.trim().trimStart('@').lowercase()
+        val userValid = cleanUser.length >= 4 && cleanUser.matches(Regex("^[a-z0-9_]+$"))
+        val globalTaken = UpdateChecker.globalTakenUsernames.contains(cleanUser)
+        val localTaken = mesh.nearbyPeers.any { it.username.trim().trimStart('@').lowercase() == cleanUser }
+
+        AlertDialog(
+            onDismissRequest = { showEditProfile = false },
+            title = { Text("Редактировать профиль") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(value = name, onValueChange = { name = it }, label = { Text("Имя") }, singleLine = true)
+                    OutlinedTextField(
+                        value = username,
+                        onValueChange = { username = it },
+                        label = { Text("@юзернейм") },
+                        supportingText = {
+                            if (cleanUser.isNotEmpty()) {
+                                when {
+                                    !userValid -> Text("От 4 символов: латиница, цифры, _", color = Color(0xFFFFB74D))
+                                    cleanUser == "pulse" -> Text("✗ @pulse закреплён за Pulse ✓", color = TelegramColors.Destructive)
+                                    globalTaken || localTaken -> Text("✗ @$cleanUser уже занят", color = TelegramColors.Destructive)
+                                    else -> Text("✓ @$cleanUser свободен", color = TelegramColors.OnlineGreen)
+                                }
+                            }
+                        },
+                        singleLine = true
+                    )
+                    OutlinedTextField(value = bio, onValueChange = { bio = it }, label = { Text("О себе") })
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        avatars.forEach { emoji ->
+                            Box(
+                                modifier = Modifier.size(34.dp).clip(CircleShape)
+                                    .background(if (mesh.myAvatar.value == emoji) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else MaterialTheme.colorScheme.surfaceVariant)
+                                    .clickable { mesh.updateProfile(name, emoji, username, bio) },
+                                contentAlignment = Alignment.Center
+                            ) { Text(emoji, fontSize = 18.sp) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(onClick = {
+                    mesh.updateProfile(name, mesh.myAvatar.value, username, bio)
+                    showEditProfile = false
+                }) { Text("Сохранить") }
+            },
+            dismissButton = { TextButton(onClick = { showEditProfile = false }) { Text("Отмена") } }
+        )
     }
 }

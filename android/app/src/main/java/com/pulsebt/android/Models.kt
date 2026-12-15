@@ -30,7 +30,18 @@ data class ChatMessage(
     val isFromMe: Boolean,
     val isDelivered: Boolean = false,
     val ttlSeconds: Int = 0,
-    val expiresAt: Long? = null
+    val expiresAt: Long? = null,
+    val imageBase64: String? = null,
+    val audioBase64: String? = null
+)
+
+data class PulseStory(
+    val id: String = UUID.randomUUID().toString(),
+    val authorId: String,
+    val authorName: String,
+    val authorAvatar: String,
+    val text: String,
+    val createdAt: Long = System.currentTimeMillis()
 )
 
 data class ChatRoom(

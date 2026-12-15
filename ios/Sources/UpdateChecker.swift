@@ -4,18 +4,50 @@ import UserNotifications
 final class UpdateChecker: ObservableObject {
     @Published var availableVersion: String?
     @Published var releaseURL: URL?
+    @Published var globalTakenUsernames: Set<String> = ["pulse", "pulse_official", "admin", "support", "official"]
 
     private let repoAPI = URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest")!
     private let announcementSources: [(URL, String?)] = [
         (URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json")!, "application/vnd.github.raw+json"),
         (URL(string: "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json")!, nil)
     ]
+    private let usernameSources: [(URL, String?)] = [
+        (URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/usernames.json")!, "application/vnd.github.raw+json"),
+        (URL(string: "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/usernames.json")!, nil)
+    ]
 
     func checkSilently(onAnnouncement: ((String, String) -> Void)? = nil) {
         checkRelease()
+        fetchGlobalUsernames()
         if let handler = onAnnouncement {
             checkAnnouncements(onAnnouncement: handler)
         }
+    }
+
+    private func fetchGlobalUsernames(index: Int = 0) {
+        guard index < usernameSources.count else { return }
+        let (url, acceptHeader) = usernameSources[index]
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("Pulse-iOS", forHTTPHeaderField: "User-Agent")
+        if let accept = acceptHeader { req.setValue(accept, forHTTPHeaderField: "Accept") }
+
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+            guard error == nil,
+                  let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                self?.fetchGlobalUsernames(index: index + 1)
+                return
+            }
+            var combined = Set<String>(["pulse", "pulse_official", "admin", "support", "official"])
+            if let r = json["reserved"] as? [String] { r.forEach { combined.insert($0.lowercased()) } }
+            if let t = json["taken"] as? [String] { t.forEach { combined.insert($0.lowercased()) } }
+            DispatchQueue.main.async {
+                self?.globalTakenUsernames = combined
+            }
+        }.resume()
     }
 
     private func checkRelease() {

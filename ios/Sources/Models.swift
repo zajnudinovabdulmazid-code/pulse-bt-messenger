@@ -84,8 +84,18 @@ struct ChatRoom: Identifiable, Hashable, Codable {
     var supportsPhotos: Bool
 }
 
+struct PulseStory: Identifiable, Hashable, Codable {
+    let id: String
+    let authorId: String
+    let authorName: String
+    let authorAvatar: String
+    let text: String
+    let imageData: Data?
+    let createdAt: Date
+}
+
 struct WirePacket: Codable {
-    let t: String          // "msg", "ack", "group", "photo", "voice", "kx"
+    let t: String          // "msg", "ack", "group", "photo", "voice", "kx", "story"
     let id: String
     let from: String
     let name: String

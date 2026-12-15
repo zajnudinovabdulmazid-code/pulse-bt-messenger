@@ -268,67 +268,129 @@ struct ChatsListView: View {
     @EnvironmentObject var mesh: MeshManager
     var onCreateGroup: () -> Void
     @State private var openedRoom: ChatRoom?
+    @State private var showCreateStory = false
+    @State private var viewingStory: PulseStory?
 
     var body: some View {
-        Group {
-            if mesh.rooms.isEmpty {
-                VStack(spacing: 8) {
-                    Image(systemName: "bubble.left.and.bubble.right")
-                        .font(.system(size: 42))
-                        .foregroundColor(.tgTextSecondaryDark)
-                    Text("Нет активных чатов")
-                        .font(.tgContactName)
-                        .foregroundColor(.tgTextPrimaryDark)
-                    Text("Открой вкладку «Рядом» или создай группу")
-                        .font(.tgMessagePreview)
-                        .foregroundColor(.tgTextSecondaryDark)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .background(Color.tgCanvasDark)
-            } else {
-                List {
-                    ForEach(mesh.rooms) { room in
-                        Button {
-                            openedRoom = room
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(room.avatar)
-                                    .font(.system(size: 24))
-                                    .frame(width: 50, height: 50)
+        VStack(spacing: 0) {
+            // Telegram-style Stories bar
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 14) {
+                    Button {
+                        showCreateStory = true
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack(alignment: .bottomTrailing) {
+                                Text(mesh.myAvatar)
+                                    .font(.system(size: 26))
+                                    .frame(width: 58, height: 58)
                                     .background(Color.tgSurface2Dark)
                                     .clipShape(Circle())
-                                VStack(alignment: .leading, spacing: 4) {
-                                    HStack {
-                                        Text(room.title)
-                                            .font(.tgContactName)
-                                            .foregroundColor(.tgTextPrimaryDark)
-                                        Spacer()
-                                        Text(room.lastMessageDate, style: .time)
-                                            .font(.tgTimestampList)
-                                            .foregroundColor(.tgTextSecondaryDark)
-                                    }
-                                    Text(room.lastMessageText)
-                                        .font(.tgMessagePreview)
-                                        .foregroundColor(.tgTextSecondaryDark)
-                                        .lineLimit(1)
-                                }
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 20))
+                                    .foregroundColor(.tgAccent)
+                                    .background(Circle().fill(Color.tgCanvasDark))
                             }
-                            .padding(.vertical, 4)
+                            Text("Моя история")
+                                .font(.caption2)
+                                .foregroundColor(.tgTextSecondaryDark)
                         }
-                        .listRowBackground(Color.tgSurface1Dark)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(role: .destructive) {
-                                mesh.deleteRoom(chatId: room.id)
-                            } label: {
-                                Label("Удалить", systemImage: "trash")
+                    }
+
+                    ForEach(mesh.stories) { story in
+                        Button {
+                            viewingStory = story
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text(story.authorAvatar)
+                                    .font(.system(size: 26))
+                                    .frame(width: 54, height: 54)
+                                    .background(Color.tgSurface2Dark)
+                                    .clipShape(Circle())
+                                    .padding(3)
+                                    .overlay(
+                                        Circle()
+                                            .strokeBorder(
+                                                LinearGradient(colors: [.tgBubbleOutgoingTop, .tgBubbleOutgoingBot, .purple], startPoint: .topLeading, endPoint: .bottomTrailing),
+                                                lineWidth: 2.5
+                                            )
+                                    )
+                                Text(story.authorName)
+                                    .font(.caption2)
+                                    .foregroundColor(.tgTextPrimaryDark)
+                                    .lineLimit(1)
+                                    .frame(maxWidth: 64)
                             }
                         }
                     }
                 }
-                .scrollContentBackground(.hidden)
-                .background(Color.tgCanvasDark)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+            .background(Color.tgSurface1Dark)
+            Rectangle().fill(Color.tgDividerDark).frame(height: 0.5)
+
+            Group {
+                if mesh.rooms.isEmpty {
+                    VStack(spacing: 8) {
+                        Image(systemName: "bubble.left.and.bubble.right")
+                            .font(.system(size: 42))
+                            .foregroundColor(.tgTextSecondaryDark)
+                        Text("Нет активных чатов")
+                            .font(.tgContactName)
+                            .foregroundColor(.tgTextPrimaryDark)
+                        Text("Открой вкладку «Рядом» или создай группу")
+                            .font(.tgMessagePreview)
+                            .foregroundColor(.tgTextSecondaryDark)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color.tgCanvasDark)
+                } else {
+                    List {
+                        ForEach(mesh.rooms) { room in
+                            Button {
+                                openedRoom = room
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(room.avatar)
+                                        .font(.system(size: 24))
+                                        .frame(width: 50, height: 50)
+                                        .background(Color.tgSurface2Dark)
+                                        .clipShape(Circle())
+                                    VStack(alignment: .leading, spacing: 4) {
+                                        HStack {
+                                            Text(room.title)
+                                                .font(.tgContactName)
+                                                .foregroundColor(.tgTextPrimaryDark)
+                                            Spacer()
+                                            Text(room.lastMessageDate, style: .time)
+                                                .font(.tgTimestampList)
+                                                .foregroundColor(.tgTextSecondaryDark)
+                                        }
+                                        Text(room.lastMessageText)
+                                            .font(.tgMessagePreview)
+                                            .foregroundColor(.tgTextSecondaryDark)
+                                            .lineLimit(1)
+                                    }
+                                }
+                                .padding(.vertical, 4)
+                            }
+                            .listRowBackground(Color.tgSurface1Dark)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                                Button(role: .destructive) {
+                                    mesh.deleteRoom(chatId: room.id)
+                                } label: {
+                                    Label("Удалить", systemImage: "trash")
+                                }
+                            }
+                        }
+                    }
+                    .scrollContentBackground(.hidden)
+                    .background(Color.tgCanvasDark)
+                }
             }
         }
+        .background(Color.tgCanvasDark)
         .navigationTitle("Чаты")
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -336,6 +398,12 @@ struct ChatsListView: View {
                     Image(systemName: "square.and.pencil")
                 }
             }
+        }
+        .sheet(isPresented: $showCreateStory) {
+            CreateStorySheet()
+        }
+        .fullScreenCover(item: $viewingStory) { story in
+            StoryViewerSheet(story: story)
         }
         .navigationDestination(isPresented: Binding(
             get: { openedRoom != nil },
@@ -348,6 +416,114 @@ struct ChatsListView: View {
     }
 }
 
+struct CreateStorySheet: View {
+    @EnvironmentObject var mesh: MeshManager
+    @Environment(\.dismiss) var dismiss
+    @State private var storyText = ""
+    @State private var photoItem: PhotosPickerItem?
+    @State private var photoData: Data?
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 16) {
+                if let data = photoData, let img = UIImage(data: data) {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 280)
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                }
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label(photoData == nil ? "Выбрать фото для истории" : "Заменить фото", systemImage: "photo.on.rectangle.angled")
+                        .font(.headline)
+                        .foregroundColor(.tgAccent)
+                }
+                .onChange(of: photoItem) { item in
+                    Task {
+                        if let d = try? await item?.loadTransferable(type: Data.self) {
+                            await MainActor.run { photoData = d }
+                        }
+                    }
+                }
+                TextField("Подпись или текст истории...", text: $storyText, axis: .vertical)
+                    .padding(14)
+                    .background(Color.tgSurface1Dark)
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                    .padding(.horizontal)
+                Spacer()
+            }
+            .padding(.top, 20)
+            .background(Color.tgCanvasDark)
+            .navigationTitle("Новая история")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Опубликовать") {
+                        mesh.postStory(text: storyText, imageData: photoData)
+                        dismiss()
+                    }
+                    .disabled(storyText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && photoData == nil)
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct StoryViewerSheet: View {
+    @Environment(\.dismiss) var dismiss
+    let story: PulseStory
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.08, green: 0.14, blue: 0.28), Color.black], startPoint: .top, endPoint: .bottom)
+                .ignoresSafeArea()
+
+            if let data = story.imageData, let img = UIImage(data: data) {
+                Image(uiImage: img)
+                    .resizable()
+                    .scaledToFit()
+                    .ignoresSafeArea()
+            }
+
+            VStack {
+                HStack(spacing: 10) {
+                    Text(story.authorAvatar)
+                        .font(.title2)
+                        .frame(width: 40, height: 40)
+                        .background(Color.white.opacity(0.15))
+                        .clipShape(Circle())
+                    VStack(alignment: .leading) {
+                        Text(story.authorName).font(.headline).foregroundColor(.white)
+                        Text(story.createdAt, style: .time).font(.caption).foregroundColor(.white.opacity(0.7))
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.title2)
+                            .foregroundColor(.white.opacity(0.85))
+                    }
+                }
+                .padding()
+
+                Spacer()
+
+                if !story.text.isEmpty {
+                    Text(story.text)
+                        .font(.title3.weight(.medium))
+                        .foregroundColor(.white)
+                        .multilineTextAlignment(.center)
+                        .padding(16)
+                        .background(Color.black.opacity(0.55))
+                        .clipShape(RoundedRectangle(cornerRadius: 16))
+                        .padding()
+                }
+            }
+        }
+    }
+}
+
 struct ChatDetailView: View {
     @EnvironmentObject var mesh: MeshManager
     let room: ChatRoom
@@ -355,6 +531,7 @@ struct ChatDetailView: View {
     @State private var inputText: String = ""
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var selectedTTL: TTLOption = .off
+    @State private var inspectedPeer: PeerDevice?
 
     var messages: [ChatMessage] {
         mesh.messagesByChat[room.id] ?? []
@@ -366,8 +543,16 @@ struct ChatDetailView: View {
                 ScrollView {
                     LazyVStack(spacing: 6) {
                         ForEach(messages) { msg in
-                            MessageBubble(msg: msg)
-                                .id(msg.id)
+                            MessageBubble(msg: msg, onTapSender: {
+                                if msg.senderId == "pulse_official" {
+                                    inspectedPeer = PeerDevice(id: "pulse_official", name: "Pulse ✓", username: "pulse", bio: "Официальный сервисный канал Pulse", avatar: "💠", transport: .multipeer, isConnected: true, lastSeen: Date())
+                                } else if let p = mesh.nearbyPeers.first(where: { $0.id == msg.senderId }) {
+                                    inspectedPeer = p
+                                } else {
+                                    inspectedPeer = PeerDevice(id: msg.senderId, name: msg.senderName, username: "", bio: "", avatar: "💬", transport: .ble, isConnected: false, lastSeen: msg.timestamp)
+                                }
+                            })
+                            .id(msg.id)
                         }
                     }
                     .padding(.vertical, 10)
@@ -468,6 +653,9 @@ struct ChatDetailView: View {
         .background(Color.tgCanvasDark)
         .navigationTitle(mesh.crypto.fingerprint(for: room.id).map { "\(room.title) \($0)" } ?? room.title)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $inspectedPeer) { peer in
+            PeerProfileSheet(peer: peer)
+        }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {
@@ -497,16 +685,38 @@ struct ChatDetailView: View {
 struct MessageBubble: View {
     @EnvironmentObject var mesh: MeshManager
     let msg: ChatMessage
+    var onTapSender: (() -> Void)? = nil
+
+    private var senderAvatar: String {
+        if msg.senderId == "pulse_official" { return "💠" }
+        return mesh.nearbyPeers.first(where: { $0.id == msg.senderId })?.avatar ?? "💬"
+    }
 
     var body: some View {
-        HStack {
-            if msg.isFromMe { Spacer(minLength: 60) }
+        HStack(alignment: .bottom, spacing: 6) {
+            if msg.isFromMe {
+                Spacer(minLength: 60)
+            } else {
+                Button {
+                    onTapSender?()
+                } label: {
+                    Text(senderAvatar)
+                        .font(.system(size: 16))
+                        .frame(width: 30, height: 30)
+                        .background(Color.tgSurface2Dark)
+                        .clipShape(Circle())
+                }
+            }
 
             VStack(alignment: msg.isFromMe ? .trailing : .leading, spacing: 3) {
                 if !msg.isFromMe {
-                    Text(msg.senderName)
-                        .font(.tgGroupSender)
-                        .foregroundColor(TgSenderColor.forSender(msg.senderId))
+                    Button {
+                        onTapSender?()
+                    } label: {
+                        Text(msg.senderName)
+                            .font(.tgGroupSender)
+                            .foregroundColor(TgSenderColor.forSender(msg.senderId))
+                    }
                 }
 
                 if let data = msg.imageData, let uiImg = UIImage(data: data) {
@@ -629,74 +839,229 @@ struct CreateGroupSheet: View {
     }
 }
 
-struct SettingsView: View {
+struct PeerProfileSheet: View {
     @EnvironmentObject var mesh: MeshManager
-    @Binding var menuStyleRaw: String
+    @Environment(\.dismiss) var dismiss
+    let peer: PeerDevice
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    VStack(spacing: 10) {
+                        Text(peer.avatar)
+                            .font(.system(size: 56))
+                            .frame(width: 96, height: 96)
+                            .background(Color.tgSurface2Dark)
+                            .clipShape(Circle())
+                        Text(peer.name)
+                            .font(.title2.bold())
+                            .foregroundColor(.tgTextPrimaryDark)
+                        if !peer.username.isEmpty {
+                            Text("@\(peer.username.trimmingCharacters(in: CharacterSet(charactersIn: "@")))")
+                                .font(.subheadline)
+                                .foregroundColor(.tgAccentLight)
+                        }
+                        if !peer.bio.isEmpty {
+                            Text(peer.bio)
+                                .font(.body)
+                                .foregroundColor(.tgTextSecondaryDark)
+                                .multilineTextAlignment(.center)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                }
+                .listRowBackground(Color.tgSurface1Dark)
+
+                Section("Информация") {
+                    HStack {
+                        Text("Канал")
+                        Spacer()
+                        Text(peer.id == "pulse_official" ? "Официальный канал" : peer.transport.rawValue)
+                            .foregroundColor(.tgTextSecondaryDark)
+                    }
+                    if let fp = mesh.crypto.fingerprint(for: peer.id) {
+                        HStack {
+                            Text("Рукопожатие ECDH")
+                            Spacer()
+                            Text(fp)
+                        }
+                    }
+                }
+                .listRowBackground(Color.tgSurface1Dark)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.tgCanvasDark)
+            .navigationTitle("Профиль")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
+
+struct EditProfileSheet: View {
+    @EnvironmentObject var mesh: MeshManager
+    @EnvironmentObject var updater: UpdateChecker
+    @Environment(\.dismiss) var dismiss
     @State private var avatarPickerItem: PhotosPickerItem?
     let avatars = ["⚡️", "🦊", "🚀", "🎧", "👾", "🌊", "🔥", "🌙"]
 
     var body: some View {
-        List {
-            Section("Профиль") {
-                HStack(spacing: 14) {
-                    PhotosPicker(selection: $avatarPickerItem, matching: .images) {
-                        if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
-                            Image(uiImage: img)
-                                .resizable()
-                                .scaledToFill()
-                                .frame(width: 60, height: 60)
-                                .clipShape(Circle())
-                        } else {
-                            Text(mesh.myAvatar)
-                                .font(.system(size: 30))
-                                .frame(width: 60, height: 60)
-                                .background(Color.tgSurface2Dark)
-                                .clipShape(Circle())
-                        }
-                    }
-                    .onChange(of: avatarPickerItem) { item in
-                        Task {
-                            if let data = try? await item?.loadTransferable(type: Data.self) {
-                                await MainActor.run { mesh.myAvatarPhotoData = data }
+        NavigationStack {
+            List {
+                Section("Аватарка") {
+                    HStack(spacing: 14) {
+                        PhotosPicker(selection: $avatarPickerItem, matching: .images) {
+                            if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
+                                Image(uiImage: img)
+                                    .resizable()
+                                    .scaledToFill()
+                                    .frame(width: 64, height: 64)
+                                    .clipShape(Circle())
+                            } else {
+                                Text(mesh.myAvatar)
+                                    .font(.system(size: 32))
+                                    .frame(width: 64, height: 64)
+                                    .background(Color.tgSurface2Dark)
+                                    .clipShape(Circle())
                             }
                         }
+                        .onChange(of: avatarPickerItem) { item in
+                            Task {
+                                if let data = try? await item?.loadTransferable(type: Data.self) {
+                                    await MainActor.run { mesh.myAvatarPhotoData = data }
+                                }
+                            }
+                        }
+                        Text("Нажми на фото, чтобы выбрать из галереи")
+                            .font(.caption)
+                            .foregroundColor(.tgTextSecondaryDark)
                     }
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 10) {
+                            ForEach(avatars, id: \.self) { emoji in
+                                Button {
+                                    mesh.myAvatarPhotoData = nil
+                                    mesh.myAvatar = emoji
+                                } label: {
+                                    Text(emoji)
+                                        .font(.title2)
+                                        .padding(8)
+                                        .background(mesh.myAvatar == emoji && mesh.myAvatarPhotoData == nil ? Color.tgAccent.opacity(0.35) : Color.tgSurface2Dark)
+                                        .clipShape(Circle())
+                                }
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+                .listRowBackground(Color.tgSurface1Dark)
 
+                Section("Имя и @юзернейм") {
+                    TextField("Имя", text: $mesh.myName)
                     VStack(alignment: .leading, spacing: 4) {
-                        TextField("Имя", text: $mesh.myName)
-                            .font(.tgContactName)
                         TextField("@юзернейм", text: $mesh.myUsername)
-                            .font(.tgMessagePreview)
                             .foregroundColor(.tgAccentLight)
                             .textInputAutocapitalization(.never)
                         usernameStatusView
                     }
                 }
-                .padding(.vertical, 4)
+                .listRowBackground(Color.tgSurface1Dark)
 
-                TextField("О себе (описание)", text: $mesh.myBio)
-                    .font(.tgMessagePreview)
+                Section("О себе") {
+                    TextField("Описание профиля", text: $mesh.myBio)
+                }
+                .listRowBackground(Color.tgSurface1Dark)
+            }
+            .scrollContentBackground(.hidden)
+            .background(Color.tgCanvasDark)
+            .navigationTitle("Редактировать")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово") { dismiss() }
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
 
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 10) {
-                        ForEach(avatars, id: \.self) { emoji in
-                            Button {
-                                mesh.myAvatarPhotoData = nil
-                                mesh.myAvatar = emoji
-                            } label: {
-                                Text(emoji)
-                                    .font(.title2)
-                                    .padding(8)
-                                    .background(mesh.myAvatar == emoji && mesh.myAvatarPhotoData == nil ? Color.tgAccent.opacity(0.35) : Color.tgSurface2Dark)
-                                    .clipShape(Circle())
-                            }
+    @ViewBuilder
+    private var usernameStatusView: some View {
+        let clean = mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        if !clean.isEmpty {
+            let valid = clean.count >= 4 && clean.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil
+            let globalTaken = updater.globalTakenUsernames.contains(clean)
+            let localTaken = mesh.nearbyPeers.contains { $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == clean }
+            if !valid {
+                Text("От 4 символов: латиница, цифры, _")
+                    .font(.caption2)
+                    .foregroundColor(.orange)
+            } else if clean == "pulse" {
+                Text("✗ @pulse закреплён за официальным чатом Pulse ✓")
+                    .font(.caption2)
+                    .foregroundColor(.tgDestructive)
+            } else if globalTaken || localTaken {
+                Text("✗ @\(clean) уже занят")
+                    .font(.caption2)
+                    .foregroundColor(.tgDestructive)
+            } else {
+                Text("✓ @\(clean) свободен")
+                    .font(.caption2)
+                    .foregroundColor(.tgOnlineGreen)
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    @EnvironmentObject var mesh: MeshManager
+    @EnvironmentObject var updater: UpdateChecker
+    @Binding var menuStyleRaw: String
+    @State private var showEditProfile = false
+
+    var body: some View {
+        List {
+            Section {
+                HStack(spacing: 14) {
+                    if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 64, height: 64)
+                            .clipShape(Circle())
+                    } else {
+                        Text(mesh.myAvatar)
+                            .font(.system(size: 32))
+                            .frame(width: 64, height: 64)
+                            .background(Color.tgSurface2Dark)
+                            .clipShape(Circle())
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(mesh.myName)
+                            .font(.title3.bold())
+                            .foregroundColor(.tgTextPrimaryDark)
+                        if !mesh.myUsername.isEmpty {
+                            Text("@\(mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@")))")
+                                .font(.subheadline)
+                                .foregroundColor(.tgAccentLight)
+                        }
+                        if !mesh.myBio.isEmpty {
+                            Text(mesh.myBio)
+                                .font(.caption)
+                                .foregroundColor(.tgTextSecondaryDark)
+                                .lineLimit(2)
                         }
                     }
-                    .padding(.vertical, 4)
+                    Spacer()
                 }
-                Text("ID: \(mesh.myId)")
-                    .font(.caption)
-                    .foregroundColor(.tgTextSecondaryDark)
+                .padding(.vertical, 6)
             }
             .listRowBackground(Color.tgSurface1Dark)
 
@@ -705,6 +1070,17 @@ struct SettingsView: View {
                     ForEach(MenuStyleOption.allCases) { opt in
                         Text(opt.title).tag(opt.rawValue)
                     }
+                }
+            }
+            .listRowBackground(Color.tgSurface1Dark)
+
+            Section("Уведомления и медиа") {
+                Toggle("Звук уведомлений", isOn: $mesh.soundEnabled).tint(.tgAccent)
+                Toggle("Вибрация (Haptics)", isOn: $mesh.hapticsEnabled).tint(.tgAccent)
+                Picker("Качество фото", selection: $mesh.photoQuality) {
+                    Text("Эконом (BLE)").tag(0)
+                    Text("Стандарт").tag(1)
+                    Text("Высокое").tag(2)
                 }
             }
             .listRowBackground(Color.tgSurface1Dark)
@@ -720,31 +1096,42 @@ struct SettingsView: View {
                 }
             }
             .listRowBackground(Color.tgSurface1Dark)
+
+            Section("Данные и обновления") {
+                Button("Проверить обновления и сообщения Pulse ✓") {
+                    updater.checkSilently { id, text in
+                        mesh.deliverOfficialAnnouncement(id: id, text: text)
+                    }
+                }
+                .foregroundColor(.tgAccent)
+
+                Button("Очистить всю историю чатов", role: .destructive) {
+                    mesh.clearAllHistory()
+                }
+
+                HStack {
+                    Text("Версия Pulse")
+                    Spacer()
+                    Text("2.0.0")
+                        .foregroundColor(.tgTextSecondaryDark)
+                }
+            }
+            .listRowBackground(Color.tgSurface1Dark)
         }
         .scrollContentBackground(.hidden)
         .background(Color.tgCanvasDark)
         .navigationTitle("Настройки")
-    }
-
-    @ViewBuilder
-    private var usernameStatusView: some View {
-        let clean = mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
-        if !clean.isEmpty {
-            let valid = clean.count >= 4 && clean.range(of: "^[a-z0-9_]+$", options: .regularExpression) != nil
-            let taken = mesh.nearbyPeers.contains { $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == clean }
-            if !valid {
-                Text("От 4 символов: латиница, цифры, _")
-                    .font(.caption2)
-                    .foregroundColor(.orange)
-            } else if taken {
-                Text("✗ @\(clean) занят рядом")
-                    .font(.caption2)
-                    .foregroundColor(.tgDestructive)
-            } else {
-                Text("✓ @\(clean) свободен")
-                    .font(.caption2)
-                    .foregroundColor(.tgOnlineGreen)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    showEditProfile = true
+                } label: {
+                    Image(systemName: "pencil")
+                }
             }
+        }
+        .sheet(isPresented: $showEditProfile) {
+            EditProfileSheet()
         }
     }
 }

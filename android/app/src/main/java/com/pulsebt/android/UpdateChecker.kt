@@ -13,10 +13,16 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 object UpdateChecker {
+    val globalTakenUsernames = mutableSetOf("pulse", "pulse_official", "admin", "support", "official")
+
     private const val API_URL = "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest"
     private val ANNOUNCEMENT_SOURCES = listOf(
         "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json" to "application/vnd.github.raw+json",
         "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json" to null
+    )
+    private val USERNAME_SOURCES = listOf(
+        "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/usernames.json" to "application/vnd.github.raw+json",
+        "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/usernames.json" to null
     )
 
     fun checkSilently(context: Context, currentVersion: String, onAnnouncement: ((String, String) -> Unit)? = null) {
@@ -67,6 +73,22 @@ object UpdateChecker {
                         }
                     } catch (_: Exception) {}
                 }
+            }
+
+            for ((urlStr, accept) in USERNAME_SOURCES) {
+                try {
+                    val conn = URL(urlStr).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("User-Agent", "Pulse-Android")
+                    if (accept != null) conn.setRequestProperty("Accept", accept)
+                    if (conn.responseCode == 200) {
+                        val json = JSONObject(conn.inputStream.bufferedReader().use { it.readText() })
+                        json.optJSONArray("reserved")?.let { arr -> for (i in 0 until arr.length()) globalTakenUsernames.add(arr.getString(i).lowercase()) }
+                        json.optJSONArray("taken")?.let { arr -> for (i in 0 until arr.length()) globalTakenUsernames.add(arr.getString(i).lowercase()) }
+                        break
+                    }
+                } catch (_: Exception) {}
             }
         }.start()
     }

@@ -25,6 +25,15 @@ final class MeshManager: NSObject, ObservableObject {
         didSet { UserDefaults.standard.set(myAvatarPhotoData, forKey: "pulse_avatar_photo") }
     }
     @Published var defaultTTL: TTLOption = .off
+    @Published var soundEnabled: Bool {
+        didSet { UserDefaults.standard.set(soundEnabled, forKey: "pulse_sound") }
+    }
+    @Published var hapticsEnabled: Bool {
+        didSet { UserDefaults.standard.set(hapticsEnabled, forKey: "pulse_haptics") }
+    }
+    @Published var photoQuality: Int { // 0 = Эконом (BLE), 1 = Стандарт, 2 = Высокое
+        didSet { UserDefaults.standard.set(photoQuality, forKey: "pulse_photo_quality") }
+    }
     @Published var encryptionKey: String {
         didSet { UserDefaults.standard.set(encryptionKey, forKey: "pulse_enc_key") }
     }
@@ -35,6 +44,7 @@ final class MeshManager: NSObject, ObservableObject {
     @Published var nearbyPeers: [PeerDevice] = []
     @Published var rooms: [ChatRoom] = []
     @Published var messagesByChat: [String: [ChatMessage]] = [:]
+    @Published var stories: [PulseStory] = []
     @Published var ecdhPeerIds: Set<String> = []
 
     let crypto = CryptoHelper()
@@ -77,6 +87,9 @@ final class MeshManager: NSObject, ObservableObject {
         self.myBio = UserDefaults.standard.string(forKey: "pulse_bio") ?? ""
         self.myAvatar = UserDefaults.standard.string(forKey: "pulse_avatar") ?? "⚡️"
         self.myAvatarPhotoData = UserDefaults.standard.data(forKey: "pulse_avatar_photo")
+        self.soundEnabled = UserDefaults.standard.object(forKey: "pulse_sound") as? Bool ?? true
+        self.hapticsEnabled = UserDefaults.standard.object(forKey: "pulse_haptics") as? Bool ?? true
+        self.photoQuality = UserDefaults.standard.object(forKey: "pulse_photo_quality") as? Int ?? 1
         self.encryptionKey = UserDefaults.standard.string(forKey: "pulse_enc_key") ?? ""
 
         super.init()
@@ -213,7 +226,7 @@ final class MeshManager: NSObject, ObservableObject {
             memberIds: [peer.id],
             lastMessageText: "Начните общение",
             lastMessageDate: Date(),
-            supportsPhotos: peer.transport == .multipeer
+            supportsPhotos: true
         )
         rooms.insert(room, at: 0)
         return room
@@ -334,6 +347,9 @@ final class MeshManager: NSObject, ObservableObject {
             audioBase64: audioData.base64EncodedString()
         )
         sendOverMultipeer(packet)
+        if audioData.count <= 26000 {
+            sendOverBLE(packet)
+        }
     }
 
     // MARK: - Sending Messages
@@ -376,7 +392,63 @@ final class MeshManager: NSObject, ObservableObject {
         broadcastPacket(packet)
     }
 
+    func clearAllHistory() {
+        rooms.removeAll()
+        messagesByChat.removeAll()
+        saveHistory()
+    }
+
+    func compressImage(_ data: Data, forBLE: Bool = false) -> Data {
+        guard let img = UIImage(data: data) else { return data }
+        let maxDim: CGFloat = forBLE ? 320 : (photoQuality == 0 ? 480 : (photoQuality == 1 ? 800 : 1280))
+        let quality: CGFloat = forBLE ? 0.35 : (photoQuality == 0 ? 0.45 : (photoQuality == 1 ? 0.65 : 0.85))
+        let scale = min(1.0, maxDim / max(img.size.width, img.size.height))
+        let newSize = CGSize(width: img.size.width * scale, height: img.size.height * scale)
+        UIGraphicsBeginImageContextWithOptions(newSize, true, 1.0)
+        img.draw(in: CGRect(origin: .zero, size: newSize))
+        let resized = UIGraphicsGetImageFromCurrentImageContext()
+        UIGraphicsEndImageContext()
+        return resized?.jpegData(compressionQuality: quality) ?? data
+    }
+
+    func postStory(text: String, imageData: Data? = nil) {
+        let compressed = imageData.map { compressImage($0, forBLE: false) }
+        let story = PulseStory(
+            id: UUID().uuidString,
+            authorId: myId,
+            authorName: myName,
+            authorAvatar: myAvatar,
+            text: text,
+            imageData: compressed,
+            createdAt: Date()
+        )
+        stories.insert(story, at: 0)
+
+        let packet = WirePacket(
+            t: "story",
+            id: story.id,
+            from: myId,
+            name: myName,
+            chat: "global",
+            body: text,
+            ttl: 86400,
+            groupTitle: nil,
+            members: nil,
+            imageBase64: compressed?.base64EncodedString(),
+            audioBase64: nil,
+            pubKey: nil,
+            username: myUsername,
+            bio: nil,
+            avatar: myAvatar
+        )
+        sendOverMultipeer(packet)
+        if compressed == nil {
+            sendOverBLE(packet)
+        }
+    }
+
     func sendPhoto(_ imageData: Data, in chatId: String, ttl: TTLOption? = nil) {
+        let compressed = compressImage(imageData, forBLE: false)
         let activeTTL = (ttl ?? defaultTTL).rawValue
         let msgId = UUID().uuidString
         let expiresAt = activeTTL > 0 ? Date().addingTimeInterval(TimeInterval(activeTTL)) : nil
@@ -387,7 +459,7 @@ final class MeshManager: NSObject, ObservableObject {
             senderId: myId,
             senderName: myName,
             text: "📷 Фото",
-            imageData: imageData,
+            imageData: compressed,
             timestamp: Date(),
             isFromMe: true,
             status: .sending,
@@ -406,9 +478,27 @@ final class MeshManager: NSObject, ObservableObject {
             ttl: activeTTL,
             groupTitle: nil,
             members: nil,
-            imageBase64: imageData.base64EncodedString()
+            imageBase64: compressed.base64EncodedString()
         )
         sendOverMultipeer(packet)
+
+        // Also send ultra-compressed thumbnail over BLE for iPhone <-> Android
+        let bleCompressed = compressImage(imageData, forBLE: true)
+        if bleCompressed.count <= 28000 {
+            let blePacket = WirePacket(
+                t: "photo",
+                id: msgId,
+                from: myId,
+                name: myName,
+                chat: chatId,
+                body: "📷 Фото",
+                ttl: activeTTL,
+                groupTitle: nil,
+                members: nil,
+                imageBase64: bleCompressed.base64EncodedString()
+            )
+            sendOverBLE(blePacket)
+        }
     }
 
     private func broadcastPacket(_ packet: WirePacket) {
@@ -424,8 +514,8 @@ final class MeshManager: NSObject, ObservableObject {
     }
 
     private func sendOverBLE(_ packet: WirePacket) {
-        guard packet.t != "photo", packet.t != "voice",
-              let raw = try? JSONEncoder().encode(packet),
+        guard let raw = try? JSONEncoder().encode(packet),
+              raw.count <= 36000,
               let encrypted = crypto.encrypt(raw, peerId: packet.chat, passphrase: encryptionKey) else { return }
         sendRawOverBLE(encrypted)
     }
@@ -459,6 +549,20 @@ final class MeshManager: NSObject, ObservableObject {
                         if let a = packet.avatar, !a.isEmpty { self.nearbyPeers[idx].avatar = a }
                     }
                     if isNew { self.sendKeyExchange() }
+                }
+            case "story":
+                if !self.stories.contains(where: { $0.id == packet.id }) {
+                    let imgData = packet.imageBase64.flatMap { Data(base64Encoded: $0) }
+                    let s = PulseStory(
+                        id: packet.id,
+                        authorId: packet.from,
+                        authorName: packet.name,
+                        authorAvatar: packet.avatar ?? "⚡️",
+                        text: packet.body,
+                        imageData: imgData,
+                        createdAt: Date()
+                    )
+                    self.stories.insert(s, at: 0)
                 }
             case "ack":
                 self.markDelivered(messageId: packet.id, chatId: packet.chat)
