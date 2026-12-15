@@ -5,6 +5,7 @@ final class UpdateChecker: ObservableObject {
     @Published var availableVersion: String?
     @Published var releaseURL: URL?
     @Published var globalTakenUsernames: Set<String> = ["pulse", "pulse_official", "admin", "support", "official"]
+    @Published var verifiedUsernames: Set<String> = ["pulse", "pulse_creator"]
 
     private let repoAPI = URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest")!
     private let announcementSources: [(URL, String?)] = [
@@ -24,11 +25,10 @@ final class UpdateChecker: ObservableObject {
 
     func fetchGlobalUsernames() {
         var comps = URLComponents(url: supabaseUsernamesURL, resolvingAgainstBaseURL: false)!
-        comps.queryItems = [URLQueryItem(name: "select", value: "username")]
+        comps.queryItems = [URLQueryItem(name: "select", value: "username,verified")]
         var req = URLRequest(url: comps.url!)
         req.timeoutInterval = 8
         req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
 
         URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
             guard error == nil,
@@ -38,13 +38,19 @@ final class UpdateChecker: ObservableObject {
                 return
             }
             var combined = Set<String>(["pulse", "pulse_official", "admin", "support", "official"])
+            var verified = Set<String>(["pulse", "pulse_creator"])
             for row in list {
                 if let u = row["username"] as? String {
-                    combined.insert(u.lowercased())
+                    let lower = u.lowercased()
+                    combined.insert(lower)
+                    if (row["verified"] as? Bool) == true {
+                        verified.insert(lower)
+                    }
                 }
             }
             DispatchQueue.main.async {
                 self?.globalTakenUsernames = combined
+                self?.verifiedUsernames = verified
             }
         }.resume()
     }
@@ -57,7 +63,6 @@ final class UpdateChecker: ObservableObject {
         req.httpMethod = "POST"
         req.timeoutInterval = 8
         req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
-        req.setValue("Bearer \(supabaseAnonKey)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("resolution=ignore-duplicates", forHTTPHeaderField: "Prefer")
         req.httpBody = try? JSONSerialization.data(withJSONObject: ["username": clean, "device_id": deviceId])

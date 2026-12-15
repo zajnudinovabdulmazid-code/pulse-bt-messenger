@@ -14,6 +14,7 @@ import java.net.URL
 
 object UpdateChecker {
     val globalTakenUsernames = mutableSetOf("pulse", "pulse_official", "admin", "support", "official")
+    val verifiedUsernames = mutableSetOf("pulse", "pulse_creator")
 
     private const val API_URL = "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest"
     private val ANNOUNCEMENT_SOURCES = listOf(
@@ -79,16 +80,19 @@ object UpdateChecker {
 
     private fun fetchGlobalUsernamesSync() {
         try {
-            val conn = URL("$SUPABASE_USERNAMES_URL?select=username").openConnection() as HttpURLConnection
+            val conn = URL("$SUPABASE_USERNAMES_URL?select=username,verified").openConnection() as HttpURLConnection
             conn.connectTimeout = 8000
             conn.readTimeout = 8000
             conn.setRequestProperty("apikey", SUPABASE_ANON_KEY)
-            conn.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
             if (conn.responseCode == 200) {
                 val arr = org.json.JSONArray(conn.inputStream.bufferedReader().use { it.readText() })
                 for (i in 0 until arr.length()) {
-                    val u = arr.getJSONObject(i).optString("username", "").lowercase()
-                    if (u.isNotEmpty()) globalTakenUsernames.add(u)
+                    val row = arr.getJSONObject(i)
+                    val u = row.optString("username", "").lowercase()
+                    if (u.isNotEmpty()) {
+                        globalTakenUsernames.add(u)
+                        if (row.optBoolean("verified", false)) verifiedUsernames.add(u)
+                    }
                 }
             }
         } catch (_: Exception) {}
@@ -105,7 +109,6 @@ object UpdateChecker {
                 conn.connectTimeout = 8000
                 conn.readTimeout = 8000
                 conn.setRequestProperty("apikey", SUPABASE_ANON_KEY)
-                conn.setRequestProperty("Authorization", "Bearer $SUPABASE_ANON_KEY")
                 conn.setRequestProperty("Content-Type", "application/json")
                 conn.setRequestProperty("Prefer", "resolution=ignore-duplicates")
                 val body = JSONObject().apply {

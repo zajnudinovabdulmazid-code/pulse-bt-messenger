@@ -1051,9 +1051,17 @@ struct SettingsView: View {
                             .font(.title3.bold())
                             .foregroundColor(.tgTextPrimaryDark)
                         if !mesh.myUsername.isEmpty {
-                            Text("@\(mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@")))")
-                                .font(.subheadline)
-                                .foregroundColor(.tgAccentLight)
+                            let clean = mesh.myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+                            HStack(spacing: 4) {
+                                Text("@\(clean)")
+                                    .font(.subheadline)
+                                    .foregroundColor(.tgAccentLight)
+                                if updater.verifiedUsernames.contains(clean) {
+                                    Image(systemName: "checkmark.seal.fill")
+                                        .font(.caption)
+                                        .foregroundColor(.tgAccent)
+                                }
+                            }
                         }
                         if !mesh.myBio.isEmpty {
                             Text(mesh.myBio)
