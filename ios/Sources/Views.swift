@@ -97,7 +97,7 @@ struct RootView: View {
                                 .frame(maxWidth: .infinity)
                                 .padding(.top, 10)
                                 .padding(.bottom, 8)
-                                .foregroundColor(selectedTab == tab ? .tgAccent : Color(red: 0.55, green: 0.59, blue: 0.66))
+                                .foregroundColor(selectedTab == tab ? Color(red: 0.31, green: 0.525, blue: 1.0) : Color(red: 0.55, green: 0.59, blue: 0.66))
                             }
                         }
                     }
