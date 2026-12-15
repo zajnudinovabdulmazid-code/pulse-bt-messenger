@@ -1,0 +1,9 @@
+{
+  "name": "pulse-online-server",
+  "version": "3.0.0",
+  "main": "index.js",
+  "dependencies": {
+    "pg": "^8.12.0",
+    "ws": "^8.18.0"
+  }
+}
