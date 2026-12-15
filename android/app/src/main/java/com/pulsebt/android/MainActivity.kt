@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.sp
 class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
     private lateinit var mesh: BleMeshManager
+    private lateinit var auth: AuthManager
     private var nfcAdapter: NfcAdapter? = null
     private val nfcStatusText = mutableStateOf("")
 
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
+        auth = AuthManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
         val pollHandler = android.os.Handler(android.os.Looper.getMainLooper())
         val pollTask = object : Runnable {
@@ -69,7 +71,11 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
 
         setContent {
             PulseTheme(useMaterialYou = mesh.useMaterialYou.value) {
-                PulseRootScreen(mesh = mesh, nfcStatus = nfcStatusText.value)
+                if (auth.isAuthenticated.value || auth.isOfflineGuest.value) {
+                    PulseRootScreen(mesh = mesh, nfcStatus = nfcStatusText.value)
+                } else {
+                    AndroidAuthScreen(auth = auth, mesh = mesh)
+                }
             }
         }
     }
@@ -110,6 +116,79 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         } catch (_: Exception) {
         } finally {
             try { ndef.close() } catch (_: Exception) {}
+        }
+    }
+}
+
+@Composable
+fun AndroidAuthScreen(auth: AuthManager, mesh: BleMeshManager) {
+    var isRegister by remember { mutableStateOf(true) }
+    var email by remember { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
+    var code by remember { mutableStateOf("") }
+    var username by remember { mutableStateOf("") }
+    var displayName by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text("💠", fontSize = 54.sp)
+        Text("Pulse", fontSize = 32.sp, fontWeight = FontWeight.Bold)
+        Text("Zero-Knowledge • Онлайн + Bluetooth", fontSize = 13.sp, color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f))
+        Spacer(Modifier.height(16.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = isRegister, onClick = { isRegister = true }, label = { Text("Регистрация") })
+            FilterChip(selected = !isRegister, onClick = { isRegister = false }, label = { Text("Вход") })
+        }
+        Spacer(Modifier.height(12.dp))
+
+        OutlinedTextField(value = email, onValueChange = { email = it }, label = { Text("Email") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        Spacer(Modifier.height(8.dp))
+        OutlinedTextField(value = password, onValueChange = { password = it }, label = { Text("Пароль (мин. 6 символов)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+
+        if (isRegister) {
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = code, onValueChange = { code = it }, label = { Text("Код (6 цифр)") }, modifier = Modifier.weight(1f), singleLine = true)
+                Button(onClick = { auth.sendVerificationCode(email) }, enabled = email.contains("@") && !auth.isLoading.value) {
+                    Text("Код")
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = username, onValueChange = { username = it }, label = { Text("@юзернейм") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(value = displayName, onValueChange = { displayName = it }, label = { Text("Имя") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+        }
+
+        if (auth.statusMessage.value.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text(auth.statusMessage.value, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = {
+                if (isRegister) {
+                    auth.register(email, password, code, username, displayName, mesh.crypto.publicKeyBase64) { u, n, b, a ->
+                        mesh.updateProfile(n, a, u, b)
+                    }
+                } else {
+                    auth.login(email, password, mesh.crypto.publicKeyBase64) { u, n, b, a ->
+                        mesh.updateProfile(n, a, u, b)
+                    }
+                }
+            },
+            enabled = !auth.isLoading.value,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (auth.isLoading.value) "Подключение..." else if (isRegister) "Создать аккаунт" else "Войти")
+        }
+
+        TextButton(onClick = { auth.continueOffline() }) {
+            Text("Продолжить офлайн (только Bluetooth)")
         }
     }
 }
