@@ -1,28 +1,36 @@
-# Pulse — Офлайн Bluetooth + NFC мессенджер
+# Pulse
 
-Офлайн-мессенджер для **iOS** и **Android** без интернета и мобильной связи.
+**Pulse** — офлайн-мессенджер для общения рядом по **Bluetooth** и **NFC** без интернета, серверов и мобильной связи. Доступен для **iOS** и **Android**.
 
-## Возможности
-- **Автовыбор транспорта**:
-  - **iPhone ↔ iPhone**: `MultipeerConnectivity` (автопоиск, высокая скорость, текст + фото + группы).
-  - **iPhone ↔ Android** и **Android ↔ Android**: `Bluetooth Low Energy (BLE)` через единый GATT-протокол.
+## Основные возможности
+
+- **Автоматический выбор канала связи**:
+  - **iPhone ↔ iPhone** — `MultipeerConnectivity` (автопоиск, высокая скорость, передача текста и фото).
+  - **iPhone ↔ Android** и **Android ↔ Android** — `Bluetooth Low Energy (BLE)` по единому GATT-протоколу.
 - **Добавление по NFC**:
-  - **Android**: HCE (эмуляция NDEF-метки с профилем) + Reader Mode.
-  - **iOS**: `CoreNFC` чтение профиля (`pulsebt://add?id=...&name=...&avatar=...`).
-- **4 вкладки**: Рядом (Радар), Чаты (1-на-1 и группы), Общий эфир (локальная комната), Настройки.
-- **Фичи чата**: статусы доставки (`✓` / `✓✓`), фото (Multipeer), самоуничтожающиеся сообщения, очистка чата одной кнопкой, создание групп.
-- **Дизайн**:
-  - **iOS**: Тёмный минимализм + **Liquid Glass**.
-  - **Android**: Тёмный минимализм + переключатель на **Material You** в настройках.
+  - **Android** — эмуляция NDEF-метки (HCE) и чтение касанием (Reader Mode).
+  - **iOS** — чтение профиля собеседника через `CoreNFC`.
+- **Форматы общения**:
+  - Личные чаты 1-на-1.
+  - Локальные групповые чаты.
+  - **Общий эфир** — автоматическая комната для всех устройств рядом.
+- **Функции чата**:
+  - Статусы доставки сообщений (`✓` / `✓✓`).
+  - Отправка фотографий (в чатах iPhone ↔ iPhone).
+  - Самоуничтожающиеся сообщения с таймером (10 сек / 1 мин / 5 мин).
+  - Быстрая очистка чата в одно нажатие.
 
-## Общий BLE-протокол
-- **Service UUID**: `A1B2C3D4-E5F6-47A8-9B0C-1D2E3F4A5B6C`
-- **Message Characteristic UUID**: `A1B2C3D4-E5F6-47A8-9B0C-1D2E3F4A5B6D`
-- **Формат пакета**: JSON (UTF-8) `{ "t": "msg|ack|group", "id": "...", "from": "...", "name": "...", "chat": "global|<peerId>|<groupId>", "body": "...", "ttl": 0 }`
+## Дизайн
 
-## Сборка `.ipa` и `.apk` через GitHub Actions
-1. Создай репозиторий на GitHub и загрузи туда эту папку.
-2. Открой вкладку **Actions** → **Build Pulse (iOS IPA & Android APK)**.
-3. Скачай артефакты:
-   - `Pulse-iOS-unsigned-ipa` — неподписанный `.ipa` (подпиши своим сертификатом через ESign / Sideloadly / AltStore / TrollStore).
-   - `Pulse-Android-apk` — готовый `.apk`.
+Интерфейс построен на базе тёмной дизайн-системы в стиле Telegram:
+- **iOS** — нативный SwiftUI с выбором типа меню в настройках: **Жидкое стекло (iOS 26+)** или **Обычная панель (iOS 16+)**.
+- **Android** — Jetpack Compose (Material 3) с тёмной темой по умолчанию и переключателем на динамическую палитру **Material You** (Android 12+).
+
+## Скачать
+
+Готовые сборки (`.ipa` для iOS и `.apk` для Android) доступны в разделе **[Releases](https://github.com/zajnudinovabdulmazid-code/pulse-bt-messenger/releases)**.
+
+## Структура репозитория
+
+- `ios/` — нативное приложение для iOS (SwiftUI, `MultipeerConnectivity`, `CoreBluetooth`, `CoreNFC`).
+- `android/` — нативное приложение для Android (Kotlin, Jetpack Compose, BLE GATT, NFC HCE).
