@@ -13,13 +13,87 @@ final class UpdateChecker: ObservableObject {
     private let supabaseAnonKey = "sb_publishable_0vhAeE003BLnS9xK84cAaA_-t_Ykg5M"
 
     private var pollTimer: Timer?
+    private var heartbeatTimer: Timer?
+    private var wsTask: URLSessionWebSocketTask?
 
     func startPolling(myUsernameProvider: @escaping () -> String, onAnnouncement: @escaping (String, String) -> Void) {
         checkSilently(myUsername: myUsernameProvider(), onAnnouncement: onAnnouncement)
+        connectRealtime(myUsernameProvider: myUsernameProvider, onAnnouncement: onAnnouncement)
         pollTimer?.invalidate()
-        pollTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
             self?.checkAnnouncements(myUsername: myUsernameProvider(), onAnnouncement: onAnnouncement)
             self?.fetchGlobalUsernames()
+        }
+    }
+
+    private func connectRealtime(myUsernameProvider: @escaping () -> String, onAnnouncement: @escaping (String, String) -> Void) {
+        wsTask?.cancel(with: .goingAway, reason: nil)
+        guard let url = URL(string: "wss://phvqoixzewccnfpovhtz.supabase.co/realtime/v1/websocket?apikey=\(supabaseAnonKey)&vsn=1.0.0") else { return }
+        let task = URLSession.shared.webSocketTask(with: url)
+        self.wsTask = task
+        task.resume()
+
+        // Join realtime channel for INSERTs on public.announcements
+        let joinPayload: [String: Any] = [
+            "topic": "realtime:public:announcements",
+            "event": "phx_join",
+            "payload": [
+                "config": [
+                    "postgres_changes": [
+                        ["event": "INSERT", "schema": "public", "table": "announcements"]
+                    ]
+                ]
+            ],
+            "ref": "1"
+        ]
+        if let data = try? JSONSerialization.data(withJSONObject: joinPayload),
+           let str = String(data: data, encoding: .utf8) {
+            task.send(.string(str)) { _ in }
+        }
+
+        heartbeatTimer?.invalidate()
+        heartbeatTimer = Timer.scheduledTimer(withTimeInterval: 25, repeats: true) { [weak self] _ in
+            let hb = "{\"topic\":\"phoenix\",\"event\":\"heartbeat\",\"payload\":{},\"ref\":\"hb\"}"
+            self?.wsTask?.send(.string(hb)) { _ in }
+        }
+
+        listenRealtime(myUsernameProvider: myUsernameProvider, onAnnouncement: onAnnouncement)
+    }
+
+    private func listenRealtime(myUsernameProvider: @escaping () -> String, onAnnouncement: @escaping (String, String) -> Void) {
+        wsTask?.receive { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .success(let message):
+                if case .string(let text) = message,
+                   let data = text.data(using: .utf8),
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let event = json["event"] as? String, event == "postgres_changes",
+                   let payload = json["payload"] as? [String: Any],
+                   let inner = payload["data"] as? [String: Any],
+                   let record = inner["record"] as? [String: Any],
+                   let id = record["id"] as? String,
+                   let body = record["text"] as? String {
+                    let cleanMyUser = myUsernameProvider().trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+                    let target = (record["target_username"] as? String)?.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() ?? ""
+                    if target.isEmpty || target == cleanMyUser {
+                        var seen = Set(UserDefaults.standard.stringArray(forKey: "pulse_seen_announcements") ?? [])
+                        if !seen.contains(id) {
+                            seen.insert(id)
+                            UserDefaults.standard.set(Array(seen), forKey: "pulse_seen_announcements")
+                            DispatchQueue.main.async {
+                                onAnnouncement(id, body)
+                            }
+                        }
+                    }
+                }
+                self.listenRealtime(myUsernameProvider: myUsernameProvider, onAnnouncement: onAnnouncement)
+            case .failure:
+                // Reconnect silently after 5s
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                    self.connectRealtime(myUsernameProvider: myUsernameProvider, onAnnouncement: onAnnouncement)
+                }
+            }
         }
     }
 
