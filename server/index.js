@@ -236,7 +236,8 @@ const server = http.createServer(async (req, res) => {
 
     sendJson(res, 404, { error: "Not found" });
   } catch (err) {
-    sendJson(res, 500, { error: "Server error" });
+    console.error("API Error:", err);
+    sendJson(res, 500, { error: err.message || "Server error" });
   }
 });
 
