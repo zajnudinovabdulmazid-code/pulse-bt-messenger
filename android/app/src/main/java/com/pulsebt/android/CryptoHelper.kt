@@ -20,6 +20,8 @@ class CryptoHelper {
 
     private val keyPair: KeyPair
     private val peerKeys = mutableMapOf<String, SecretKeySpec>()
+    private val peerFingerprints = mutableMapOf<String, String>()
+    private val fpEmojis = listOf("🦊","⚡️","🌊","🚀","🔐","🌙","🔥","🎧","👾","💎","🛰️","🛡️","🍀","🎯","🧩","⭐️")
 
     init {
         val kpg = KeyPairGenerator.getInstance("EC")
@@ -65,11 +67,14 @@ class CryptoHelper {
             val secret = ka.generateSecret()
             val hash = MessageDigest.getInstance("SHA-256").digest(secret)
             peerKeys[peerId] = SecretKeySpec(hash, "AES")
+            peerFingerprints[peerId] = (0 until 4).joinToString("") { i -> fpEmojis[(hash[i].toInt() and 0xFF) % fpEmojis.size] }
             true
         } catch (_: Exception) {
             false
         }
     }
+
+    fun fingerprint(peerId: String): String? = peerFingerprints[peerId]
 
     private fun resolveKey(peerId: String?, passphrase: String): SecretKeySpec {
         if (peerId != null && peerKeys.containsKey(peerId)) {

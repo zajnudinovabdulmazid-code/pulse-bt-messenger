@@ -1,0 +1,80 @@
+package com.pulsebt.android
+
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import androidx.core.app.NotificationCompat
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+
+object UpdateChecker {
+    private const val API_URL = "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest"
+
+    fun checkSilently(context: Context, currentVersion: String) {
+        if (!hasInternet(context)) return
+
+        Thread {
+            try {
+                val conn = URL(API_URL).openConnection() as HttpURLConnection
+                conn.connectTimeout = 6000
+                conn.readTimeout = 6000
+                conn.setRequestProperty("User-Agent", "Pulse-Android")
+                if (conn.responseCode != 200) return@Thread
+
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "")
+                val htmlUrl = json.optString("html_url", "")
+                if (tag.isNotEmpty() && htmlUrl.isNotEmpty() && isNewer(tag, currentVersion)) {
+                    showUpdateNotification(context, tag, htmlUrl)
+                }
+            } catch (_: Exception) {
+                // Offline or unreachable -> stay completely silent
+            }
+        }.start()
+    }
+
+    private fun hasInternet(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    private fun showUpdateNotification(context: Context, version: String, url: String) {
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            val pi = PendingIntent.getActivity(
+                context, 9001, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val notif = NotificationCompat.Builder(context, "pulse_messages")
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Pulse ✓")
+                .setContentText("Доступно обновление $version")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(9001, notif)
+        } catch (_: Exception) {}
+    }
+
+    private fun isNewer(remote: String, current: String): Boolean {
+        val r = remote.trimStart('v', 'V').split(".").mapNotNull { it.toIntOrNull() }
+        val c = current.trimStart('v', 'V').split(".").mapNotNull { it.toIntOrNull() }
+        val n = maxOf(r.size, c.size)
+        for (i in 0 until n) {
+            val rv = r.getOrElse(i) { 0 }
+            val cv = c.getOrElse(i) { 0 }
+            if (rv != cv) return rv > cv
+        }
+        return false
+    }
+}

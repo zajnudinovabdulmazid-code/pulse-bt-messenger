@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
+        UpdateChecker.checkSilently(this, "1.4.0")
 
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(
@@ -336,8 +337,9 @@ fun ChatScreen(mesh: BleMeshManager, room: ChatRoom, onBack: (() -> Unit)?) {
                 Text(room.avatar, fontSize = 22.sp)
                 Spacer(Modifier.width(10.dp))
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(room.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text(if (ttl == TTLOption.OFF) "BLE-чат" else "Таймер: ${ttl.label}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    val fp = mesh.crypto.fingerprint(room.id)
+                    Text(if (fp != null) "${room.title} $fp" else room.title, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(if (fp != null) "🔐 ECDH рукопожатие" else if (ttl == TTLOption.OFF) "BLE-чат" else "Таймер: ${ttl.label}", fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
                 }
                 IconButton(onClick = {
                     val values = TTLOption.entries
@@ -493,7 +495,7 @@ fun SettingsTab(mesh: BleMeshManager) {
         }
 
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface), shape = RoundedCornerShape(20.dp)) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(modifier = Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Тема Material You", fontWeight = FontWeight.SemiBold)
@@ -504,18 +506,6 @@ fun SettingsTab(mesh: BleMeshManager) {
                         onCheckedChange = { mesh.setMaterialYou(it) }
                     )
                 }
-                var encKey by remember { mutableStateOf(mesh.encryptionKey.value) }
-                OutlinedTextField(
-                    value = encKey,
-                    onValueChange = {
-                        encKey = it
-                        mesh.setEncryptionKey(it)
-                    },
-                    label = { Text("🔒 Ключ шифрования AES-256") },
-                    placeholder = { Text("По умолчанию общий") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
             }
         }
     }

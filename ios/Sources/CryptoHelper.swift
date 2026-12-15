@@ -4,6 +4,9 @@ import CryptoKit
 final class CryptoHelper {
     private let privateKey = P256.KeyAgreement.PrivateKey()
     private var peerKeys: [String: SymmetricKey] = [:]
+    private var peerFingerprints: [String: String] = [:]
+
+    private static let fpEmojis = ["🦊","⚡️","🌊","🚀","🔐","🌙","🔥","🎧","👾","💎","🛰️","🛡️","🍀","🎯","🧩","⭐️"]
 
     /// 65-byte uncompressed X9.63 P-256 public key (0x04 || X || Y) — 100% compatible with Android EC P-256
     var publicKeyBase64: String {
@@ -16,11 +19,16 @@ final class CryptoHelper {
               let secret = try? privateKey.sharedSecretFromKeyAgreement(with: remotePub) else {
             return false
         }
-        let key = secret.withUnsafeBytes { bytes in
-            SymmetricKey(data: SHA256.hash(data: Data(bytes)))
+        let keyBytes = secret.withUnsafeBytes { bytes in
+            Array(SHA256.hash(data: Data(bytes)))
         }
-        peerKeys[peerId] = key
+        peerKeys[peerId] = SymmetricKey(data: keyBytes)
+        peerFingerprints[peerId] = (0..<4).map { Self.fpEmojis[Int(keyBytes[$0]) % Self.fpEmojis.count] }.joined()
         return true
+    }
+
+    func fingerprint(for peerId: String) -> String? {
+        peerFingerprints[peerId]
     }
 
     func hasECDHKey(for peerId: String) -> Bool {

@@ -425,7 +425,7 @@ struct ChatDetailView: View {
             }
         }
         .background(Color.tgCanvasDark)
-        .navigationTitle(room.title)
+        .navigationTitle(mesh.crypto.fingerprint(for: room.id).map { "\(room.title) \($0)" } ?? room.title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -628,9 +628,7 @@ struct SettingsView: View {
             }
             .listRowBackground(Color.tgSurface1Dark)
 
-            Section("Приватность и шифрование (AES-256)") {
-                SecureField("Секретный ключ (по умолчанию общий)", text: $mesh.encryptionKey)
-
+            Section("Приватность и связь") {
                 Toggle("Видимость для устройств рядом", isOn: $mesh.isDiscoverable)
                     .tint(.tgAccent)
 
