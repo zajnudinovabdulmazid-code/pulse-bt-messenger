@@ -5,10 +5,12 @@ const { WebSocketServer } = require("ws");
 const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 8080;
-const JWT_SECRET = process.env.JWT_SECRET || "pulse_jwt_secret_v3_change_in_prod";
+const JWT_SECRET = process.env.JWT_SECRET || crypto.randomBytes(32).toString("hex");
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const clients = new Map();
 const emailCodes = new Map(); // email -> { code, expiresAt }
+const codeRateLimit = new Map(); // email -> lastSentMs
+const loginRateLimit = new Map(); // ip -> { count, resetAt }
 
 const mailer = process.env.SMTP_USER && process.env.SMTP_PASS
   ? nodemailer.createTransport({
@@ -113,12 +115,17 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { status: "ok", version: "3.1.1", smtp: !!mailer, online: clients.size });
     }
 
-    // POST /api/send-code (Yandex / Gmail SMTP 6-digit verification code)
+    // POST /api/send-code (Yandex / Gmail SMTP 6-digit verification code + 60s rate limit)
     if (req.method === "POST" && url.pathname === "/api/send-code") {
       if (!mailer) return sendJson(res, 503, { error: "SMTP не настроен на сервере" });
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       if (!email.includes("@")) return sendJson(res, 400, { error: "Некорректный email" });
+      const lastSent = codeRateLimit.get(email) || 0;
+      if (Date.now() - lastSent < 60_000) {
+        return sendJson(res, 429, { error: "Подождите 60 секунд перед повторной отправкой кода" });
+      }
+      codeRateLimit.set(email, Date.now());
       const code = String(Math.floor(100000 + Math.random() * 900000));
       emailCodes.set(email, { code, expiresAt: Date.now() + 10 * 60 * 1000 });
       await mailer.sendMail({
@@ -174,8 +181,17 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
-    // POST /api/login
+    // POST /api/login (with IP rate limit: 5 attempts per 5 minutes)
     if (req.method === "POST" && url.pathname === "/api/login") {
+      const ip = (req.headers["x-forwarded-for"] || req.socket.remoteAddress || "unknown").toString();
+      const rl = loginRateLimit.get(ip) || { count: 0, resetAt: Date.now() + 5 * 60_000 };
+      if (Date.now() > rl.resetAt) { rl.count = 0; rl.resetAt = Date.now() + 5 * 60_000; }
+      if (rl.count >= 5) {
+        return sendJson(res, 429, { error: "Слишком много попыток входа. Подождите 5 минут." });
+      }
+      rl.count += 1;
+      loginRateLimit.set(ip, rl);
+
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
@@ -254,9 +270,14 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    if (msg.type === "auth" && typeof msg.username === "string") {
-      myUser = msg.username.trim().replace(/^@/, "").toLowerCase();
-      if (!myUser) return;
+    if (msg.type === "auth") {
+      const session = verifyToken(String(msg.token || ""));
+      if (!session || !session.username) {
+        ws.send(JSON.stringify({ type: "auth_error", error: "Invalid or missing JWT token" }));
+        ws.close();
+        return;
+      }
+      myUser = session.username.toLowerCase();
       clients.set(myUser, ws);
       ws.send(JSON.stringify({ type: "auth_ok", username: myUser }));
 

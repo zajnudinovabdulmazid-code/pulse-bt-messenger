@@ -19,7 +19,9 @@ final class OnlineRelayManager: ObservableObject {
         self.wsTask = task
         task.resume()
 
-        let auth: [String: Any] = ["type": "auth", "username": clean]
+        let token = KeychainHelper.load(key: "pulse_jwt") ?? ""
+        guard !token.isEmpty else { return }
+        let auth: [String: Any] = ["type": "auth", "token": token]
         sendJSON(auth)
         listen()
     }
