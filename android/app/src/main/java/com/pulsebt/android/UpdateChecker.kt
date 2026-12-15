@@ -14,8 +14,9 @@ import java.net.URL
 
 object UpdateChecker {
     private const val API_URL = "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest"
+    private const val ANNOUNCEMENTS_URL = "https://raw.githubusercontent.com/zajnudinovabdulmazid-code/pulse-bt-messenger/main/announcements.json"
 
-    fun checkSilently(context: Context, currentVersion: String) {
+    fun checkSilently(context: Context, currentVersion: String, onAnnouncement: ((String, String) -> Unit)? = null) {
         if (!hasInternet(context)) return
 
         Thread {
@@ -24,17 +25,40 @@ object UpdateChecker {
                 conn.connectTimeout = 6000
                 conn.readTimeout = 6000
                 conn.setRequestProperty("User-Agent", "Pulse-Android")
-                if (conn.responseCode != 200) return@Thread
-
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val tag = json.optString("tag_name", "")
-                val htmlUrl = json.optString("html_url", "")
-                if (tag.isNotEmpty() && htmlUrl.isNotEmpty() && isNewer(tag, currentVersion)) {
-                    showUpdateNotification(context, tag, htmlUrl)
+                if (conn.responseCode == 200) {
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    val json = JSONObject(body)
+                    val tag = json.optString("tag_name", "")
+                    val htmlUrl = json.optString("html_url", "")
+                    if (tag.isNotEmpty() && htmlUrl.isNotEmpty() && isNewer(tag, currentVersion)) {
+                        showUpdateNotification(context, tag, htmlUrl)
+                    }
                 }
-            } catch (_: Exception) {
-                // Offline or unreachable -> stay completely silent
+            } catch (_: Exception) {}
+
+            if (onAnnouncement != null) {
+                try {
+                    val conn = URL(ANNOUNCEMENTS_URL).openConnection() as HttpURLConnection
+                    conn.connectTimeout = 6000
+                    conn.readTimeout = 6000
+                    if (conn.responseCode == 200) {
+                        val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                        val arr = org.json.JSONArray(raw)
+                        val prefs = context.getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE)
+                        val seen = prefs.getStringSet("seen_announcements", emptySet())?.toMutableSet() ?: mutableSetOf()
+                        var changed = false
+                        for (i in 0 until arr.length()) {
+                            val item = arr.getJSONObject(i)
+                            val id = item.optString("id", "")
+                            val text = item.optString("text", "")
+                            if (id.isNotEmpty() && text.isNotEmpty() && seen.add(id)) {
+                                changed = true
+                                onAnnouncement(id, text)
+                            }
+                        }
+                        if (changed) prefs.edit().putStringSet("seen_announcements", seen).apply()
+                    }
+                } catch (_: Exception) {}
             }
         }.start()
     }

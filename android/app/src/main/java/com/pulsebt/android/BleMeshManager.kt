@@ -409,6 +409,27 @@ class BleMeshManager(private val context: Context) {
         return room
     }
 
+    fun deliverOfficialAnnouncement(id: String, text: String) {
+        mainHandler.post {
+            val chatId = "pulse_official"
+            if (rooms.none { it.id == chatId }) {
+                rooms.add(0, ChatRoom(id = chatId, title = "Pulse ✓", avatar = "💠", isGroup = false, lastMessageText = text))
+            }
+            appendMessage(
+                ChatMessage(
+                    id = "ann_$id",
+                    chatId = chatId,
+                    senderId = chatId,
+                    senderName = "Pulse ✓",
+                    text = text,
+                    isFromMe = false,
+                    isDelivered = true
+                )
+            )
+            showNotification("Pulse ✓", text)
+        }
+    }
+
     fun clearChat(chatId: String) {
         messagesByChat[chatId] = emptyList()
         val idx = rooms.indexOfFirst { it.id == chatId }

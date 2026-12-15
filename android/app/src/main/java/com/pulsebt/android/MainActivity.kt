@@ -45,7 +45,9 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        UpdateChecker.checkSilently(this, "1.5.0")
+        UpdateChecker.checkSilently(this, "1.6.0") { id, text ->
+            mesh.deliverOfficialAnnouncement(id, text)
+        }
 
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(

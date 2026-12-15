@@ -6,8 +6,16 @@ final class UpdateChecker: ObservableObject {
     @Published var releaseURL: URL?
 
     private let repoAPI = URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest")!
+    private let announcementsURL = URL(string: "https://raw.githubusercontent.com/zajnudinovabdulmazid-code/pulse-bt-messenger/main/announcements.json")!
 
-    func checkSilently() {
+    func checkSilently(onAnnouncement: ((String, String) -> Void)? = nil) {
+        checkRelease()
+        if let handler = onAnnouncement {
+            checkAnnouncements(onAnnouncement: handler)
+        }
+    }
+
+    private func checkRelease() {
         var req = URLRequest(url: repoAPI)
         req.timeoutInterval = 6
         req.setValue("Pulse-iOS", forHTTPHeaderField: "User-Agent")
@@ -20,7 +28,6 @@ final class UpdateChecker: ObservableObject {
                   let tag = json["tag_name"] as? String,
                   let htmlUrl = json["html_url"] as? String,
                   let url = URL(string: htmlUrl) else {
-                // Offline or unreachable -> stay completely silent
                 return
             }
 
@@ -31,6 +38,37 @@ final class UpdateChecker: ObservableObject {
                     self?.releaseURL = url
                     self?.notifyUpdate(version: tag)
                 }
+            }
+        }.resume()
+    }
+
+    private func checkAnnouncements(onAnnouncement: @escaping (String, String) -> Void) {
+        var req = URLRequest(url: announcementsURL)
+        req.timeoutInterval = 6
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            guard error == nil,
+                  let http = response as? HTTPURLResponse, http.statusCode == 200,
+                  let data = data,
+                  let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                return
+            }
+
+            var seen = Set(UserDefaults.standard.stringArray(forKey: "pulse_seen_announcements") ?? [])
+            var updated = false
+            for item in list {
+                guard let id = item["id"] as? String,
+                      let text = item["text"] as? String,
+                      !seen.contains(id) else { continue }
+                seen.insert(id)
+                updated = true
+                DispatchQueue.main.async {
+                    onAnnouncement(id, text)
+                }
+            }
+            if updated {
+                UserDefaults.standard.set(Array(seen), forKey: "pulse_seen_announcements")
             }
         }.resume()
     }

@@ -11,7 +11,9 @@ struct PulseApp: App {
                 .environmentObject(mesh)
                 .environmentObject(updater)
                 .onAppear {
-                    updater.checkSilently()
+                    updater.checkSilently { id, text in
+                        mesh.deliverOfficialAnnouncement(id: id, text: text)
+                    }
                 }
         }
     }

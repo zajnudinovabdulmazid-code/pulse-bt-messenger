@@ -268,6 +268,31 @@ final class MeshManager: NSObject, ObservableObject {
         saveHistory()
     }
 
+    func deliverOfficialAnnouncement(id: String, text: String) {
+        let chatId = "pulse_official"
+        if !rooms.contains(where: { $0.id == chatId }) {
+            rooms.insert(
+                ChatRoom(id: chatId, title: "Pulse ✓", avatar: "💠", isGroup: false, memberIds: [], lastMessageText: text, lastMessageDate: Date(), supportsPhotos: false),
+                at: 0
+            )
+        }
+        let msg = ChatMessage(
+            id: "ann_\(id)",
+            chatId: chatId,
+            senderId: chatId,
+            senderName: "Pulse ✓",
+            text: text,
+            imageData: nil,
+            timestamp: Date(),
+            isFromMe: false,
+            status: .delivered,
+            ttlSeconds: 0,
+            expiresAt: nil
+        )
+        appendMessage(msg)
+        voiceAndNotify.sendLocalNotification(title: "Pulse ✓", body: text)
+    }
+
     func deleteRoom(chatId: String) {
         rooms.removeAll { $0.id == chatId }
         messagesByChat.removeValue(forKey: chatId)
