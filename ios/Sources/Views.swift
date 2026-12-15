@@ -89,24 +89,15 @@ struct RootView: View {
                                 }
                             } label: {
                                 VStack(spacing: 4) {
-                                    ZStack {
-                                        if selectedTab == tab {
-                                            Capsule()
-                                                .fill(Color(red: 0.31, green: 0.525, blue: 1.0).opacity(0.25))
-                                                .frame(width: 64, height: 32)
-                                        }
-                                        Image(systemName: tab.icon)
-                                            .font(.system(size: 18, weight: selectedTab == tab ? .semibold : .regular))
-                                    }
-                                    .frame(height: 32)
-
+                                    Image(systemName: tab.icon)
+                                        .font(.system(size: 20, weight: .regular))
                                     Text(tab.title)
-                                        .font(.system(size: 11, weight: selectedTab == tab ? .semibold : .medium))
+                                        .font(.system(size: 11, weight: selectedTab == tab ? .semibold : .regular))
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.top, 10)
                                 .padding(.bottom, 8)
-                                .foregroundColor(selectedTab == tab ? .white : Color(red: 0.55, green: 0.59, blue: 0.66))
+                                .foregroundColor(selectedTab == tab ? .tgAccent : Color(red: 0.55, green: 0.59, blue: 0.66))
                             }
                         }
                     }
