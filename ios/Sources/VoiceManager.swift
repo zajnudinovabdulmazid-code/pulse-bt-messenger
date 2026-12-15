@@ -4,11 +4,13 @@ import UserNotifications
 
 final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var isRecording = false
+    @Published var recordingSeconds: Int = 0
     @Published var playingMessageId: String?
 
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var currentRecordingURL: URL?
+    private var recTimer: Timer?
 
     override init() {
         super.init()
@@ -48,14 +50,34 @@ final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDele
             recorder?.record()
             currentRecordingURL = url
             isRecording = true
+            recordingSeconds = 0
+            recTimer?.invalidate()
+            recTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                self?.recordingSeconds += 1
+            }
         } catch {
             isRecording = false
         }
     }
 
-    private func stopRecording(onFinished: @escaping (Data) -> Void) {
+    func cancelRecording() {
+        recTimer?.invalidate()
+        recTimer = nil
         recorder?.stop()
         isRecording = false
+        recordingSeconds = 0
+        if let url = currentRecordingURL {
+            try? FileManager.default.removeItem(at: url)
+        }
+        currentRecordingURL = nil
+    }
+
+    private func stopRecording(onFinished: @escaping (Data) -> Void) {
+        recTimer?.invalidate()
+        recTimer = nil
+        recorder?.stop()
+        isRecording = false
+        recordingSeconds = 0
         if let url = currentRecordingURL, let data = try? Data(contentsOf: url) {
             onFinished(data)
             try? FileManager.default.removeItem(at: url)

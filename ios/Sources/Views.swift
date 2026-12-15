@@ -317,6 +317,13 @@ struct ChatsListView: View {
                             .padding(.vertical, 4)
                         }
                         .listRowBackground(Color.tgSurface1Dark)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) {
+                                mesh.deleteRoom(chatId: room.id)
+                            } label: {
+                                Label("Удалить", systemImage: "trash")
+                            }
+                        }
                     }
                 }
                 .scrollContentBackground(.hidden)
@@ -397,14 +404,41 @@ struct ChatDetailView: View {
                         }
                     }
 
-                    TextField("Сообщение", text: $inputText, axis: .vertical)
-                        .font(.system(size: 16))
-                        .foregroundColor(.tgTextPrimaryDark)
-                        .lineLimit(1...5)
+                    if mesh.voiceAndNotify.isRecording {
+                        HStack(spacing: 10) {
+                            Circle()
+                                .fill(Color.tgDestructive)
+                                .frame(width: 10, height: 10)
+                            Text(String(format: "%d:%02d", mesh.voiceAndNotify.recordingSeconds / 60, mesh.voiceAndNotify.recordingSeconds % 60))
+                                .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                                .foregroundColor(.tgTextPrimaryDark)
+                            Spacer()
+                            Text("← Свайп для отмены")
+                                .font(.caption)
+                                .foregroundColor(.tgTextSecondaryDark)
+                        }
                         .padding(.horizontal, 12)
                         .padding(.vertical, 8)
                         .background(Color.tgSurface2Dark)
                         .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                        .gesture(
+                            DragGesture(minimumDistance: 35)
+                                .onEnded { value in
+                                    if value.translation.width < -40 {
+                                        mesh.voiceAndNotify.cancelRecording()
+                                    }
+                                }
+                        )
+                    } else {
+                        TextField("Сообщение", text: $inputText, axis: .vertical)
+                            .font(.system(size: 16))
+                            .foregroundColor(.tgTextPrimaryDark)
+                            .lineLimit(1...5)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(Color.tgSurface2Dark)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    }
 
                     if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         Button {

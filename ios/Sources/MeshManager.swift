@@ -268,6 +268,12 @@ final class MeshManager: NSObject, ObservableObject {
         saveHistory()
     }
 
+    func deleteRoom(chatId: String) {
+        rooms.removeAll { $0.id == chatId }
+        messagesByChat.removeValue(forKey: chatId)
+        saveHistory()
+    }
+
     func sendVoice(_ audioData: Data, in chatId: String, ttl: TTLOption? = nil) {
         let activeTTL = (ttl ?? defaultTTL).rawValue
         let msgId = UUID().uuidString
