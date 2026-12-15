@@ -65,8 +65,8 @@ struct RootView: View {
                 }
                 .tint(.tgAccent)
             } else {
-                // Floating rounded capsule bottom bar (v1.0 style, works on iOS 16+)
-                ZStack(alignment: .bottom) {
+                // Android v1 Material 3 NavigationBar style (flat full-width bar + pill indicator around active icon)
+                VStack(spacing: 0) {
                     Group {
                         switch selectedTab {
                         case .radar:
@@ -80,46 +80,37 @@ struct RootView: View {
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(.bottom, 74)
 
-                    HStack(spacing: 4) {
+                    HStack(spacing: 0) {
                         ForEach(AppTab.allCases, id: \.self) { tab in
                             Button {
-                                withAnimation(.spring(response: 0.3, dampingFraction: 0.78)) {
+                                withAnimation(.easeInOut(duration: 0.18)) {
                                     selectedTab = tab
                                 }
                             } label: {
                                 VStack(spacing: 4) {
-                                    Image(systemName: tab.icon)
-                                        .font(.system(size: 18, weight: .semibold))
+                                    ZStack {
+                                        if selectedTab == tab {
+                                            Capsule()
+                                                .fill(Color(red: 0.31, green: 0.525, blue: 1.0).opacity(0.25))
+                                                .frame(width: 64, height: 32)
+                                        }
+                                        Image(systemName: tab.icon)
+                                            .font(.system(size: 18, weight: selectedTab == tab ? .semibold : .regular))
+                                    }
+                                    .frame(height: 32)
+
                                     Text(tab.title)
-                                        .font(.tgTabLabel)
+                                        .font(.system(size: 11, weight: selectedTab == tab ? .semibold : .medium))
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(.vertical, 10)
-                                .foregroundColor(selectedTab == tab ? .white : .tgTextSecondaryDark)
-                                .background(
-                                    Group {
-                                        if selectedTab == tab {
-                                            Capsule().fill(Color.tgAccent.opacity(0.28))
-                                        }
-                                    }
-                                )
+                                .padding(.top, 10)
+                                .padding(.bottom, 8)
+                                .foregroundColor(selectedTab == tab ? .white : Color(red: 0.55, green: 0.59, blue: 0.66))
                             }
                         }
                     }
-                    .padding(6)
-                    .background(
-                        Capsule(style: .continuous)
-                            .fill(.ultraThinMaterial)
-                            .overlay(
-                                Capsule(style: .continuous)
-                                    .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                            )
-                            .shadow(color: Color.black.opacity(0.45), radius: 18, x: 0, y: 8)
-                    )
-                    .padding(.horizontal, 18)
-                    .padding(.bottom, 8)
+                    .background(Color(red: 0.078, green: 0.094, blue: 0.133).ignoresSafeArea(edges: .bottom))
                 }
             }
         }
