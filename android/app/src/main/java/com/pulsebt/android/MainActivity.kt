@@ -314,19 +314,23 @@ fun ChatScreen(mesh: BleMeshManager, room: ChatRoom, onBack: (() -> Unit)?) {
                     horizontalArrangement = if (msg.isFromMe) Arrangement.End else Arrangement.Start
                 ) {
                     Surface(
-                        color = if (msg.isFromMe) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                        shape = RoundedCornerShape(18.dp),
+                        color = if (msg.isFromMe) MaterialTheme.colorScheme.secondary else TelegramColors.BubbleIncomingDark,
+                        shape = if (msg.isFromMe) {
+                            RoundedCornerShape(topStart = 17.dp, bottomStart = 17.dp, bottomEnd = 6.dp, topEnd = 17.dp)
+                        } else {
+                            RoundedCornerShape(topStart = 17.dp, bottomStart = 6.dp, bottomEnd = 17.dp, topEnd = 17.dp)
+                        },
                         modifier = Modifier.widthIn(max = 280.dp)
                     ) {
-                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
                             if (!msg.isFromMe) {
-                                Text(msg.senderName, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
+                                Text(msg.senderName, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = TgSenderColors.forSender(msg.senderId))
                             }
-                            Text(msg.text, color = if (msg.isFromMe) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface)
+                            Text(msg.text, fontSize = 17.sp, color = Color.White)
                             Row(horizontalArrangement = Arrangement.End, modifier = Modifier.align(Alignment.End)) {
                                 if (msg.ttlSeconds > 0) Text("🔥 ", fontSize = 10.sp)
                                 if (msg.isFromMe) {
-                                    Text(if (msg.isDelivered) "✓✓" else "✓", fontSize = 11.sp, color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.8f))
+                                    Text(if (msg.isDelivered) "✓✓" else "✓", fontSize = 11.sp, color = Color.White.copy(alpha = 0.85f))
                                 }
                             }
                         }
