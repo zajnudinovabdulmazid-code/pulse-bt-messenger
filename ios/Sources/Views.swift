@@ -1110,7 +1110,7 @@ struct SettingsView: View {
 
             Section("Данные и обновления") {
                 Button("Проверить обновления и сообщения Pulse ✓") {
-                    updater.checkSilently { id, text in
+                    updater.checkSilently(myUsername: mesh.myUsername) { id, text in
                         mesh.deliverOfficialAnnouncement(id: id, text: text)
                     }
                 }

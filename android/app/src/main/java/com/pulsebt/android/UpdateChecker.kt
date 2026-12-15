@@ -17,14 +17,11 @@ object UpdateChecker {
     val verifiedUsernames = mutableSetOf("pulse", "pulse_creator")
 
     private const val API_URL = "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest"
-    private val ANNOUNCEMENT_SOURCES = listOf(
-        "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json" to "application/vnd.github.raw+json",
-        "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json" to null
-    )
     private const val SUPABASE_USERNAMES_URL = "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/usernames"
+    private const val SUPABASE_ANNOUNCEMENTS_URL = "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/announcements"
     private const val SUPABASE_ANON_KEY = "sb_publishable_0vhAeE003BLnS9xK84cAaA_-t_Ykg5M"
 
-    fun checkSilently(context: Context, currentVersion: String, onAnnouncement: ((String, String) -> Unit)? = null) {
+    fun checkSilently(context: Context, currentVersion: String, myUsername: String = "", onAnnouncement: ((String, String) -> Unit)? = null) {
         if (!hasInternet(context)) return
 
         Thread {
@@ -45,33 +42,32 @@ object UpdateChecker {
             } catch (_: Exception) {}
 
             if (onAnnouncement != null) {
-                for ((urlStr, accept) in ANNOUNCEMENT_SOURCES) {
-                    try {
-                        val conn = URL(urlStr).openConnection() as HttpURLConnection
-                        conn.connectTimeout = 8000
-                        conn.readTimeout = 8000
-                        conn.setRequestProperty("User-Agent", "Pulse-Android")
-                        if (accept != null) conn.setRequestProperty("Accept", accept)
-                        if (conn.responseCode == 200) {
-                            val raw = conn.inputStream.bufferedReader().use { it.readText() }
-                            val arr = org.json.JSONArray(raw)
-                            val prefs = context.getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE)
-                            val seen = prefs.getStringSet("seen_announcements", emptySet())?.toMutableSet() ?: mutableSetOf()
-                            var changed = false
-                            for (i in 0 until arr.length()) {
-                                val item = arr.getJSONObject(i)
-                                val id = item.optString("id", "")
-                                val text = item.optString("text", "")
-                                if (id.isNotEmpty() && text.isNotEmpty() && seen.add(id)) {
-                                    changed = true
-                                    onAnnouncement(id, text)
-                                }
+                try {
+                    val conn = URL("$SUPABASE_ANNOUNCEMENTS_URL?select=id,text,target_username&order=created_at.asc").openConnection() as HttpURLConnection
+                    conn.connectTimeout = 8000
+                    conn.readTimeout = 8000
+                    conn.setRequestProperty("apikey", SUPABASE_ANON_KEY)
+                    if (conn.responseCode == 200) {
+                        val raw = conn.inputStream.bufferedReader().use { it.readText() }
+                        val arr = org.json.JSONArray(raw)
+                        val prefs = context.getSharedPreferences("pulse_prefs", Context.MODE_PRIVATE)
+                        val seen = prefs.getStringSet("seen_announcements", emptySet())?.toMutableSet() ?: mutableSetOf()
+                        val cleanMyUser = myUsername.trim().trimStart('@').lowercase()
+                        var changed = false
+                        for (i in 0 until arr.length()) {
+                            val item = arr.getJSONObject(i)
+                            val id = item.optString("id", "")
+                            val text = item.optString("text", "")
+                            val target = item.optString("target_username", "").trim().trimStart('@').lowercase()
+                            if (target.isNotEmpty() && target != "null" && target != cleanMyUser) continue
+                            if (id.isNotEmpty() && text.isNotEmpty() && seen.add(id)) {
+                                changed = true
+                                onAnnouncement(id, text)
                             }
-                            if (changed) prefs.edit().putStringSet("seen_announcements", seen).apply()
-                            break
                         }
-                    } catch (_: Exception) {}
-                }
+                        if (changed) prefs.edit().putStringSet("seen_announcements", seen).apply()
+                    }
+                } catch (_: Exception) {}
             }
 
             fetchGlobalUsernamesSync()

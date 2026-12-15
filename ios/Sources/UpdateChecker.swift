@@ -8,18 +8,15 @@ final class UpdateChecker: ObservableObject {
     @Published var verifiedUsernames: Set<String> = ["pulse", "pulse_creator"]
 
     private let repoAPI = URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest")!
-    private let announcementSources: [(URL, String?)] = [
-        (URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json")!, "application/vnd.github.raw+json"),
-        (URL(string: "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json")!, nil)
-    ]
     private let supabaseUsernamesURL = URL(string: "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/usernames")!
+    private let supabaseAnnouncementsURL = URL(string: "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/announcements")!
     private let supabaseAnonKey = "sb_publishable_0vhAeE003BLnS9xK84cAaA_-t_Ykg5M"
 
-    func checkSilently(onAnnouncement: ((String, String) -> Void)? = nil) {
+    func checkSilently(myUsername: String = "", onAnnouncement: ((String, String) -> Void)? = nil) {
         checkRelease()
         fetchGlobalUsernames()
         if let handler = onAnnouncement {
-            checkAnnouncements(onAnnouncement: handler)
+            checkAnnouncements(myUsername: myUsername, onAnnouncement: handler)
         }
     }
 
@@ -98,24 +95,24 @@ final class UpdateChecker: ObservableObject {
         }.resume()
     }
 
-    private func checkAnnouncements(index: Int = 0, onAnnouncement: @escaping (String, String) -> Void) {
-        guard index < announcementSources.count else { return }
-        let (url, acceptHeader) = announcementSources[index]
-        var req = URLRequest(url: url)
+    private func checkAnnouncements(myUsername: String, onAnnouncement: @escaping (String, String) -> Void) {
+        var comps = URLComponents(url: supabaseAnnouncementsURL, resolvingAgainstBaseURL: false)!
+        comps.queryItems = [
+            URLQueryItem(name: "select", value: "id,text,target_username"),
+            URLQueryItem(name: "order", value: "created_at.asc")
+        ]
+        var req = URLRequest(url: comps.url!)
         req.timeoutInterval = 8
         req.cachePolicy = .reloadIgnoringLocalCacheData
-        req.setValue("Pulse-iOS", forHTTPHeaderField: "User-Agent")
-        if let accept = acceptHeader {
-            req.setValue(accept, forHTTPHeaderField: "Accept")
-        }
+        req.setValue(supabaseAnonKey, forHTTPHeaderField: "apikey")
 
-        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
+        let cleanMyUser = myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+
+        URLSession.shared.dataTask(with: req) { data, response, error in
             guard error == nil,
                   let http = response as? HTTPURLResponse, http.statusCode == 200,
                   let data = data,
                   let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                // Fallback to next mirror (jsDelivr CDN)
-                self?.checkAnnouncements(index: index + 1, onAnnouncement: onAnnouncement)
                 return
             }
 
@@ -125,6 +122,11 @@ final class UpdateChecker: ObservableObject {
                 guard let id = item["id"] as? String,
                       let text = item["text"] as? String,
                       !seen.contains(id) else { continue }
+                if let target = item["target_username"] as? String, !target.isEmpty {
+                    if target.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() != cleanMyUser {
+                        continue
+                    }
+                }
                 seen.insert(id)
                 updated = true
                 DispatchQueue.main.async {

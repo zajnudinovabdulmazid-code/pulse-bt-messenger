@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        UpdateChecker.checkSilently(this, "2.0.0") { id, text ->
+        UpdateChecker.checkSilently(this, "2.0.1", mesh.myUsername.value) { id, text ->
             mesh.deliverOfficialAnnouncement(id, text)
         }
 
