@@ -1,15 +1,87 @@
 const http = require("http");
+const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 const { Pool } = require("pg");
 
 const PORT = process.env.PORT || 8080;
+const JWT_SECRET = process.env.JWT_SECRET || "pulse_jwt_secret_v3_change_in_prod";
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
-
-// Online clients by lowercase @username
 const clients = new Map();
+
+// --- Crypto Helpers (scrypt password hashing + HMAC-SHA256 JWT) ---
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const derived = crypto.scryptSync(password, salt, 64).toString("hex");
+  return `${salt}:${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, key] = (stored || "").split(":");
+  if (!salt || !key) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  return crypto.timingSafeEqual(Buffer.from(key, "hex"), derived);
+}
+
+function signToken(payload) {
+  const header = Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url");
+  const body = Buffer.from(JSON.stringify({ ...payload, iat: Date.now() })).toString("base64url");
+  const sig = crypto.createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
+  return `${header}.${body}.${sig}`;
+}
+
+function verifyToken(token) {
+  try {
+    const [header, body, sig] = (token || "").split(".");
+    if (!header || !body || !sig) return null;
+    const expected = crypto.createHmac("sha256", JWT_SECRET).update(`${header}.${body}`).digest("base64url");
+    if (sig !== expected) return null;
+    return JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+  } catch {
+    return null;
+  }
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    req.on("data", (chunk) => {
+      data += chunk;
+      if (data.length > 15 * 1024 * 1024) reject(new Error("Payload too large"));
+    });
+    req.on("end", () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch (e) {
+        reject(e);
+      }
+    });
+  });
+}
+
+function sendJson(res, status, obj) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(obj));
+}
 
 async function initDB() {
   await pool.query(`
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      email TEXT UNIQUE NOT NULL,
+      username TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      public_key TEXT DEFAULT '',
+      display_name TEXT DEFAULT '',
+      bio TEXT DEFAULT '',
+      avatar TEXT DEFAULT '⚡️',
+      verified BOOLEAN DEFAULT FALSE,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+    CREATE TABLE IF NOT EXISTS backups (
+      user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      encrypted_blob TEXT NOT NULL,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
     CREATE TABLE IF NOT EXISTS messages (
       id TEXT PRIMARY KEY,
       from_user TEXT NOT NULL,
@@ -19,17 +91,117 @@ async function initDB() {
       delivered BOOLEAN DEFAULT FALSE
     );
   `);
-  console.log("PostgreSQL ready");
+  console.log("PostgreSQL v3.1 ready");
 }
 
-const server = http.createServer((req, res) => {
-  if (req.url === "/health") {
-    res.writeHead(200, { "Content-Type": "application/json" });
-    res.end(JSON.stringify({ status: "ok", online: clients.size }));
-    return;
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, `http://${req.headers.host}`);
+
+    if (req.method === "GET" && url.pathname === "/health") {
+      return sendJson(res, 200, { status: "ok", version: "3.1.0", online: clients.size });
+    }
+
+    // POST /api/register
+    if (req.method === "POST" && url.pathname === "/api/register") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const username = String(body.username || "").trim().replace(/^@/, "").toLowerCase();
+      const displayName = String(body.display_name || username).trim();
+      const publicKey = String(body.public_key || "");
+
+      if (!email.includes("@") || password.length < 6) {
+        return sendJson(res, 400, { error: "Введите корректный email и пароль (минимум 6 символов)" });
+      }
+      if (!/^[a-z0-9_]{4,24}$/.test(username) || ["pulse", "pulse_official", "admin", "support"].includes(username)) {
+        return sendJson(res, 400, { error: "Недопустимый или зарезервированный @юзернейм" });
+      }
+
+      const id = crypto.randomUUID();
+      const hash = hashPassword(password);
+      const verified = username === "pulse_creator";
+
+      try {
+        await pool.query(
+          "INSERT INTO users (id, email, username, password_hash, public_key, display_name, verified) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+          [id, email, username, hash, publicKey, displayName, verified]
+        );
+      } catch {
+        return sendJson(res, 409, { error: "Email или @юзернейм уже занят" });
+      }
+
+      const token = signToken({ id, username, email });
+      return sendJson(res, 200, {
+        token,
+        user: { id, email, username, display_name: displayName, bio: "", avatar: "⚡️", verified }
+      });
+    }
+
+    // POST /api/login
+    if (req.method === "POST" && url.pathname === "/api/login") {
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      const password = String(body.password || "");
+      const q = await pool.query("SELECT * FROM users WHERE email = $1", [email]);
+      if (q.rows.length === 0 || !verifyPassword(password, q.rows[0].password_hash)) {
+        return sendJson(res, 401, { error: "Неверный email или пароль" });
+      }
+      const u = q.rows[0];
+      if (body.public_key) {
+        await pool.query("UPDATE users SET public_key = $1 WHERE id = $2", [String(body.public_key), u.id]);
+      }
+      const token = signToken({ id: u.id, username: u.username, email: u.email });
+      return sendJson(res, 200, {
+        token,
+        user: { id: u.id, email: u.email, username: u.username, display_name: u.display_name, bio: u.bio, avatar: u.avatar, verified: u.verified }
+      });
+    }
+
+    // GET /api/user/:username (public profile + E2E public key)
+    if (req.method === "GET" && url.pathname.startsWith("/api/user/")) {
+      const uname = url.pathname.replace("/api/user/", "").trim().toLowerCase();
+      const q = await pool.query("SELECT username, display_name, bio, avatar, verified, public_key FROM users WHERE username = $1", [uname]);
+      if (q.rows.length === 0) return sendJson(res, 404, { error: "Not found" });
+      return sendJson(res, 200, q.rows[0]);
+    }
+
+    // Authenticated endpoints
+    const authHeader = req.headers.authorization || "";
+    const session = verifyToken(authHeader.replace(/^Bearer\s+/i, ""));
+
+    if (req.method === "PUT" && url.pathname === "/api/profile") {
+      if (!session) return sendJson(res, 401, { error: "Unauthorized" });
+      const body = await readJsonBody(req);
+      await pool.query(
+        "UPDATE users SET display_name = $1, bio = $2, avatar = $3 WHERE id = $4",
+        [String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === "PUT" && url.pathname === "/api/backup") {
+      if (!session) return sendJson(res, 401, { error: "Unauthorized" });
+      const body = await readJsonBody(req);
+      if (typeof body.encrypted_blob !== "string") return sendJson(res, 400, { error: "Missing blob" });
+      await pool.query(
+        "INSERT INTO backups (user_id, encrypted_blob, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (user_id) DO UPDATE SET encrypted_blob = $2, updated_at = NOW()",
+        [session.id, body.encrypted_blob]
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/backup") {
+      if (!session) return sendJson(res, 401, { error: "Unauthorized" });
+      const q = await pool.query("SELECT encrypted_blob, updated_at FROM backups WHERE user_id = $1", [session.id]);
+      if (q.rows.length === 0) return sendJson(res, 404, { error: "No backup found" });
+      return sendJson(res, 200, q.rows[0]);
+    }
+
+    sendJson(res, 404, { error: "Not found" });
+  } catch (err) {
+    sendJson(res, 500, { error: "Server error" });
   }
-  res.writeHead(404);
-  res.end("Pulse Online Server v3.0");
 });
 
 const wss = new WebSocketServer({ server, path: "/ws" });
@@ -45,14 +217,12 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // 1. Auth / Register online session
     if (msg.type === "auth" && typeof msg.username === "string") {
       myUser = msg.username.trim().replace(/^@/, "").toLowerCase();
       if (!myUser) return;
       clients.set(myUser, ws);
       ws.send(JSON.stringify({ type: "auth_ok", username: myUser }));
 
-      // Deliver any queued offline messages
       const pending = await pool.query(
         "SELECT id, from_user, payload FROM messages WHERE to_user = $1 AND delivered = FALSE ORDER BY created_at ASC",
         [myUser]
@@ -64,7 +234,6 @@ wss.on("connection", (ws) => {
       return;
     }
 
-    // 2. Relay encrypted message to target @username
     if (msg.type === "msg" && myUser && typeof msg.to === "string" && typeof msg.payload === "string") {
       const target = msg.to.trim().replace(/^@/, "").toLowerCase();
       const id = msg.id || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
@@ -74,7 +243,6 @@ wss.on("connection", (ws) => {
         targetWs.send(JSON.stringify({ type: "msg", id, from: myUser, payload: msg.payload }));
         ws.send(JSON.stringify({ type: "ack", id, delivered: true }));
       } else {
-        // Store offline in PostgreSQL until recipient comes online
         await pool.query(
           "INSERT INTO messages (id, from_user, to_user, payload, delivered) VALUES ($1, $2, $3, $4, FALSE) ON CONFLICT DO NOTHING",
           [id, myUser, target, msg.payload]
@@ -85,12 +253,10 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    if (myUser && clients.get(myUser) === ws) {
-      clients.delete(myUser);
-    }
+    if (myUser && clients.get(myUser) === ws) clients.delete(myUser);
   });
 });
 
 initDB().then(() => {
-  server.listen(PORT, () => console.log(`Pulse Online Server listening on :${PORT}`));
+  server.listen(PORT, () => console.log(`Pulse Online Server v3.1 listening on :${PORT}`));
 });

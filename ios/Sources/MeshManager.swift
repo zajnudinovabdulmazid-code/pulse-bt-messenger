@@ -465,6 +465,18 @@ final class MeshManager: NSObject, ObservableObject {
         broadcastPacket(packet)
     }
 
+    func exportHistoryData() -> Data? {
+        let store = PersistedStore(rooms: rooms, messages: messagesByChat)
+        return try? JSONEncoder().encode(store)
+    }
+
+    func importHistoryData(_ data: Data) {
+        guard let store = try? JSONDecoder().decode(PersistedStore.self, from: data) else { return }
+        self.rooms = store.rooms
+        self.messagesByChat = store.messages
+        saveHistory()
+    }
+
     func clearAllHistory() {
         rooms.removeAll()
         messagesByChat.removeAll()

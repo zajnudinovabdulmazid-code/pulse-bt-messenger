@@ -1186,6 +1186,7 @@ struct EditProfileSheet: View {
 struct SettingsView: View {
     @EnvironmentObject var mesh: MeshManager
     @EnvironmentObject var updater: UpdateChecker
+    @EnvironmentObject var auth: AuthManager
     @Binding var menuStyleRaw: String
     @State private var showEditProfile = false
 
@@ -1273,7 +1274,30 @@ struct SettingsView: View {
             }
             .listRowBackground(Color.tgSurface1Dark)
 
-            Section("Данные и обновления") {
+            Section("Облачный бэкап (Zero-Knowledge)") {
+                Button("Создать зашифрованный бэкап") {
+                    if let data = mesh.exportHistoryData() {
+                        auth.uploadEncryptedBackup(historyData: data)
+                    }
+                }
+                .foregroundColor(.tgAccent)
+
+                Button("Восстановить из бэкапа") {
+                    auth.restoreEncryptedBackup { data in
+                        mesh.importHistoryData(data)
+                    }
+                }
+                .foregroundColor(.tgAccentLight)
+
+                if !auth.statusMessage.isEmpty {
+                    Text(auth.statusMessage)
+                        .font(.caption)
+                        .foregroundColor(.tgTextSecondaryDark)
+                }
+            }
+            .listRowBackground(Color.tgSurface1Dark)
+
+            Section("Данные и аккаунт") {
                 Button("Проверить обновления и сообщения Pulse ✓") {
                     updater.checkSilently(myUsername: mesh.myUsername) { id, text in
                         mesh.deliverOfficialAnnouncement(id: id, text: text)
@@ -1285,10 +1309,21 @@ struct SettingsView: View {
                     mesh.clearAllHistory()
                 }
 
+                if auth.isAuthenticated {
+                    Button("Выйти из аккаунта (\(auth.email))", role: .destructive) {
+                        auth.logout()
+                    }
+                } else {
+                    Button("Войти / Создать аккаунт") {
+                        auth.isOfflineGuest = false
+                    }
+                    .foregroundColor(.tgAccent)
+                }
+
                 HStack {
                     Text("Версия Pulse")
                     Spacer()
-                    Text("2.0.0")
+                    Text("3.1.0")
                         .foregroundColor(.tgTextSecondaryDark)
                 }
             }
@@ -1309,5 +1344,122 @@ struct SettingsView: View {
         .sheet(isPresented: $showEditProfile) {
             EditProfileSheet()
         }
+    }
+}
+
+struct AuthView: View {
+    @EnvironmentObject var mesh: MeshManager
+    @EnvironmentObject var auth: AuthManager
+    @State private var isRegisterMode = true
+    @State private var email = ""
+    @State private var password = ""
+    @State private var username = ""
+    @State private var displayName = ""
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    Text("💠")
+                        .font(.system(size: 64))
+                        .padding(.top, 28)
+
+                    Text("Pulse")
+                        .font(.tgLargeTitle)
+                        .foregroundColor(.tgTextPrimaryDark)
+
+                    Text("Zero-Knowledge мессенджер • Онлайн + Bluetooth")
+                        .font(.subheadline)
+                        .foregroundColor(.tgTextSecondaryDark)
+
+                    Picker("", selection: $isRegisterMode) {
+                        Text("Регистрация").tag(true)
+                        Text("Вход").tag(false)
+                    }
+                    .pickerStyle(.segmented)
+                    .padding(.horizontal)
+
+                    VStack(spacing: 12) {
+                        TextField("Email", text: $email)
+                            .keyboardType(.emailAddress)
+                            .textInputAutocapitalization(.never)
+                            .padding(14)
+                            .background(Color.tgSurface1Dark)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                        SecureField("Пароль (мин. 6 символов)", text: $password)
+                            .padding(14)
+                            .background(Color.tgSurface1Dark)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                        if isRegisterMode {
+                            TextField("@юзернейм (например: alex_dev)", text: $username)
+                                .textInputAutocapitalization(.never)
+                                .padding(14)
+                                .background(Color.tgSurface1Dark)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+
+                            TextField("Имя", text: $displayName)
+                                .padding(14)
+                                .background(Color.tgSurface1Dark)
+                                .clipShape(RoundedRectangle(cornerRadius: 14))
+                        }
+                    }
+                    .padding(.horizontal)
+
+                    if !auth.statusMessage.isEmpty {
+                        Text(auth.statusMessage)
+                            .font(.caption)
+                            .foregroundColor(.tgDestructive)
+                            .padding(.horizontal)
+                    }
+
+                    Button {
+                        if isRegisterMode {
+                            auth.register(
+                                email: email,
+                                password: password,
+                                username: username,
+                                displayName: displayName.isEmpty ? username : displayName,
+                                publicKey: mesh.crypto.publicKeyBase64
+                            ) { u, name, bio, av in
+                                mesh.myUsername = u
+                                mesh.myName = name
+                                mesh.myBio = bio
+                                mesh.myAvatar = av
+                                mesh.onlineRelay.connect(username: u)
+                            }
+                        } else {
+                            auth.login(email: email, password: password, publicKey: mesh.crypto.publicKeyBase64) { u, name, bio, av in
+                                mesh.myUsername = u
+                                mesh.myName = name
+                                mesh.myBio = bio
+                                mesh.myAvatar = av
+                                mesh.onlineRelay.connect(username: u)
+                            }
+                        }
+                    } label: {
+                        Text(auth.isLoading ? "Подключение..." : (isRegisterMode ? "Создать аккаунт" : "Войти"))
+                            .font(.headline)
+                            .foregroundColor(.white)
+                            .frame(maxWidth: .infinity)
+                            .padding(15)
+                            .background(Color.tgAccent)
+                            .clipShape(RoundedRectangle(cornerRadius: 16))
+                    }
+                    .disabled(auth.isLoading)
+                    .padding(.horizontal)
+
+                    Button("Продолжить офлайн (только Bluetooth)") {
+                        auth.continueOffline()
+                    }
+                    .font(.subheadline)
+                    .foregroundColor(.tgTextSecondaryDark)
+                    .padding(.top, 6)
+                }
+            }
+            .background(Color.tgCanvasDark.ignoresSafeArea())
+        }
+        .preferredColorScheme(.dark)
     }
 }
