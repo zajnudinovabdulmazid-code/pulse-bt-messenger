@@ -1,5 +1,6 @@
 const http = require("http");
 const crypto = require("crypto");
+const nodemailer = require("nodemailer");
 const { WebSocketServer } = require("ws");
 const { Pool } = require("pg");
 
@@ -7,6 +8,16 @@ const PORT = process.env.PORT || 8080;
 const JWT_SECRET = process.env.JWT_SECRET || "pulse_jwt_secret_v3_change_in_prod";
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const clients = new Map();
+const emailCodes = new Map(); // email -> { code, expiresAt }
+
+const mailer = process.env.SMTP_USER && process.env.SMTP_PASS
+  ? nodemailer.createTransport({
+      host: process.env.SMTP_HOST || "smtp.yandex.ru",
+      port: Number(process.env.SMTP_PORT || 465),
+      secure: true,
+      auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+    })
+  : null;
 
 // --- Crypto Helpers (scrypt password hashing + HMAC-SHA256 JWT) ---
 function hashPassword(password) {
@@ -99,7 +110,24 @@ const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, `http://${req.headers.host}`);
 
     if (req.method === "GET" && url.pathname === "/health") {
-      return sendJson(res, 200, { status: "ok", version: "3.1.0", online: clients.size });
+      return sendJson(res, 200, { status: "ok", version: "3.1.1", smtp: !!mailer, online: clients.size });
+    }
+
+    // POST /api/send-code (Yandex / Gmail SMTP 6-digit verification code)
+    if (req.method === "POST" && url.pathname === "/api/send-code") {
+      if (!mailer) return sendJson(res, 503, { error: "SMTP не настроен на сервере" });
+      const body = await readJsonBody(req);
+      const email = String(body.email || "").trim().toLowerCase();
+      if (!email.includes("@")) return sendJson(res, 400, { error: "Некорректный email" });
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      emailCodes.set(email, { code, expiresAt: Date.now() + 10 * 60 * 1000 });
+      await mailer.sendMail({
+        from: `"Pulse Messenger" <${process.env.SMTP_USER}>`,
+        to: email,
+        subject: `Код подтверждения Pulse: ${code}`,
+        text: `Ваш код подтверждения для Pulse Messenger: ${code}\nКод действителен 10 минут.`
+      });
+      return sendJson(res, 200, { ok: true });
     }
 
     // POST /api/register
