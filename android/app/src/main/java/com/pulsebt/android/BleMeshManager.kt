@@ -413,9 +413,12 @@ class BleMeshManager(private val context: Context) {
 
     fun deliverOfficialAnnouncement(id: String, text: String) {
         mainHandler.post {
+            val cleanUser = myUsername.value.trim().trimStart('@')
+            val displayName = if (cleanUser.isNotEmpty()) "@$cleanUser" else myName.value
+            val personalized = text.replace("{name}", displayName)
             val chatId = "pulse_official"
             if (rooms.none { it.id == chatId }) {
-                rooms.add(0, ChatRoom(id = chatId, title = "Pulse ✓", avatar = "💠", isGroup = false, lastMessageText = text))
+                rooms.add(0, ChatRoom(id = chatId, title = "Pulse ✓", avatar = "💠", isGroup = false, lastMessageText = personalized))
             }
             appendMessage(
                 ChatMessage(
@@ -423,12 +426,12 @@ class BleMeshManager(private val context: Context) {
                     chatId = chatId,
                     senderId = chatId,
                     senderName = "Pulse ✓",
-                    text = text,
+                    text = personalized,
                     isFromMe = false,
                     isDelivered = true
                 )
             )
-            showNotification("Pulse ✓", text)
+            showNotification("Pulse ✓", personalized)
         }
     }
 

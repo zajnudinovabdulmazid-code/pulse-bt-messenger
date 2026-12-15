@@ -286,10 +286,14 @@ final class MeshManager: NSObject, ObservableObject {
     }
 
     func deliverOfficialAnnouncement(id: String, text: String) {
+        let displayName = myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).isEmpty
+            ? myName
+            : "@\(myUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")))"
+        let personalized = text.replacingOccurrences(of: "{name}", with: displayName)
         let chatId = "pulse_official"
         if !rooms.contains(where: { $0.id == chatId }) {
             rooms.insert(
-                ChatRoom(id: chatId, title: "Pulse ✓", avatar: "💠", isGroup: false, memberIds: [], lastMessageText: text, lastMessageDate: Date(), supportsPhotos: false),
+                ChatRoom(id: chatId, title: "Pulse ✓", avatar: "💠", isGroup: false, memberIds: [], lastMessageText: personalized, lastMessageDate: Date(), supportsPhotos: false),
                 at: 0
             )
         }
@@ -298,7 +302,7 @@ final class MeshManager: NSObject, ObservableObject {
             chatId: chatId,
             senderId: chatId,
             senderName: "Pulse ✓",
-            text: text,
+            text: personalized,
             imageData: nil,
             timestamp: Date(),
             isFromMe: false,
@@ -307,7 +311,7 @@ final class MeshManager: NSObject, ObservableObject {
             expiresAt: nil
         )
         appendMessage(msg)
-        voiceAndNotify.sendLocalNotification(title: "Pulse ✓", body: text)
+        voiceAndNotify.sendLocalNotification(title: "Pulse ✓", body: personalized)
     }
 
     func deleteRoom(chatId: String) {
