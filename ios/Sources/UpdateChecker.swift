@@ -6,7 +6,10 @@ final class UpdateChecker: ObservableObject {
     @Published var releaseURL: URL?
 
     private let repoAPI = URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/releases/latest")!
-    private let announcementsURL = URL(string: "https://raw.githubusercontent.com/zajnudinovabdulmazid-code/pulse-bt-messenger/main/announcements.json")!
+    private let announcementSources: [(URL, String?)] = [
+        (URL(string: "https://api.github.com/repos/zajnudinovabdulmazid-code/pulse-bt-messenger/contents/announcements.json")!, "application/vnd.github.raw+json"),
+        (URL(string: "https://cdn.jsdelivr.net/gh/zajnudinovabdulmazid-code/pulse-bt-messenger@main/announcements.json")!, nil)
+    ]
 
     func checkSilently(onAnnouncement: ((String, String) -> Void)? = nil) {
         checkRelease()
@@ -42,16 +45,24 @@ final class UpdateChecker: ObservableObject {
         }.resume()
     }
 
-    private func checkAnnouncements(onAnnouncement: @escaping (String, String) -> Void) {
-        var req = URLRequest(url: announcementsURL)
-        req.timeoutInterval = 6
+    private func checkAnnouncements(index: Int = 0, onAnnouncement: @escaping (String, String) -> Void) {
+        guard index < announcementSources.count else { return }
+        let (url, acceptHeader) = announcementSources[index]
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 8
         req.cachePolicy = .reloadIgnoringLocalCacheData
+        req.setValue("Pulse-iOS", forHTTPHeaderField: "User-Agent")
+        if let accept = acceptHeader {
+            req.setValue(accept, forHTTPHeaderField: "Accept")
+        }
 
-        URLSession.shared.dataTask(with: req) { data, response, error in
+        URLSession.shared.dataTask(with: req) { [weak self] data, response, error in
             guard error == nil,
                   let http = response as? HTTPURLResponse, http.statusCode == 200,
                   let data = data,
                   let list = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                // Fallback to next mirror (jsDelivr CDN)
+                self?.checkAnnouncements(index: index + 1, onAnnouncement: onAnnouncement)
                 return
             }
 
