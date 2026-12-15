@@ -135,12 +135,20 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const code = String(body.code || "").trim();
       const username = String(body.username || "").trim().replace(/^@/, "").toLowerCase();
       const displayName = String(body.display_name || username).trim();
       const publicKey = String(body.public_key || "");
 
       if (!email.includes("@") || password.length < 6) {
         return sendJson(res, 400, { error: "Введите корректный email и пароль (минимум 6 символов)" });
+      }
+      if (mailer) {
+        const saved = emailCodes.get(email);
+        if (!saved || saved.code !== code || saved.expiresAt < Date.now()) {
+          return sendJson(res, 400, { error: "Неверный или просроченный 6-значный код с почты" });
+        }
+        emailCodes.delete(email);
       }
       if (!/^[a-z0-9_]{4,24}$/.test(username) || ["pulse", "pulse_official", "admin", "support"].includes(username)) {
         return sendJson(res, 400, { error: "Недопустимый или зарезервированный @юзернейм" });

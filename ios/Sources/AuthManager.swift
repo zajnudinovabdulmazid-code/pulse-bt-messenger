@@ -34,7 +34,31 @@ final class AuthManager: ObservableObject {
         email = ""
     }
 
-    func register(email: String, password: String, username: String, displayName: String, publicKey: String, onSuccess: @escaping (String, String, String, String) -> Void) {
+    func sendVerificationCode(email: String) {
+        isLoading = true
+        statusMessage = ""
+        var req = URLRequest(url: URL(string: "\(baseURL)/api/send-code")!)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["email": email])
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, err in
+            DispatchQueue.main.async {
+                self?.isLoading = false
+                if err != nil {
+                    self?.statusMessage = "Нет связи с сервером"
+                    return
+                }
+                if let data = data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let errText = json["error"] as? String {
+                    self?.statusMessage = errText
+                } else {
+                    self?.statusMessage = "✓ 6-значный код отправлен на \(email)"
+                }
+            }
+        }.resume()
+    }
+
+    func register(email: String, password: String, code: String, username: String, displayName: String, publicKey: String, onSuccess: @escaping (String, String, String, String) -> Void) {
         isLoading = true
         statusMessage = ""
         var req = URLRequest(url: URL(string: "\(baseURL)/api/register")!)
@@ -43,6 +67,7 @@ final class AuthManager: ObservableObject {
         req.httpBody = try? JSONSerialization.data(withJSONObject: [
             "email": email,
             "password": password,
+            "code": code,
             "username": username,
             "display_name": displayName,
             "public_key": publicKey

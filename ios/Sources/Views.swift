@@ -1353,6 +1353,7 @@ struct AuthView: View {
     @State private var isRegisterMode = true
     @State private var email = ""
     @State private var password = ""
+    @State private var emailCode = ""
     @State private var username = ""
     @State private var displayName = ""
 
@@ -1393,6 +1394,20 @@ struct AuthView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 14))
 
                         if isRegisterMode {
+                            HStack(spacing: 8) {
+                                TextField("Код с почты (6 цифр)", text: $emailCode)
+                                    .keyboardType(.numberPad)
+                                    .padding(14)
+                                    .background(Color.tgSurface1Dark)
+                                    .clipShape(RoundedRectangle(cornerRadius: 14))
+                                Button("Получить код") {
+                                    auth.sendVerificationCode(email: email)
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .tint(.tgAccent)
+                                .disabled(!email.contains("@") || auth.isLoading)
+                            }
+
                             TextField("@юзернейм (например: alex_dev)", text: $username)
                                 .textInputAutocapitalization(.never)
                                 .padding(14)
@@ -1419,6 +1434,7 @@ struct AuthView: View {
                             auth.register(
                                 email: email,
                                 password: password,
+                                code: emailCode,
                                 username: username,
                                 displayName: displayName.isEmpty ? username : displayName,
                                 publicKey: mesh.crypto.publicKeyBase64
