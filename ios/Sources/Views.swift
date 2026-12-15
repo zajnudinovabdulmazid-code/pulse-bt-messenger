@@ -136,6 +136,7 @@ struct RadarView: View {
     @ObservedObject var nfc: NFCManager
     var onCreateGroup: () -> Void
     @State private var openedRoom: ChatRoom?
+    @State private var inspectedPeer: PeerDevice?
     @State private var searchQuery: String = ""
 
     private var pulsePeers: [PeerDevice] {
@@ -169,25 +170,44 @@ struct RadarView: View {
                                 $0.username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased() == uname
                             }
                             HStack(spacing: 12) {
-                                Text(nearbyMatch?.avatar ?? (uname == "pulse" ? "💠" : "👤"))
-                                    .font(.system(size: 22))
-                                    .frame(width: 42, height: 42)
-                                    .background(Color.tgSurface2Dark)
-                                    .clipShape(Circle())
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: 4) {
-                                        Text("@\(uname)")
-                                            .font(.tgContactName)
-                                            .foregroundColor(.tgTextPrimaryDark)
-                                        if updater.verifiedUsernames.contains(uname) {
-                                            Image(systemName: "checkmark.seal.fill")
+                                Button {
+                                    if let p = nearbyMatch {
+                                        inspectedPeer = p
+                                    } else {
+                                        inspectedPeer = PeerDevice(
+                                            id: "db_\(uname)",
+                                            name: uname == "pulse" ? "Pulse ✓" : "@\(uname)",
+                                            username: uname,
+                                            bio: uname == "pulse" ? "Официальный сервисный канал Pulse" : "Пользователь Pulse (вне радиуса Bluetooth)",
+                                            avatar: uname == "pulse" ? "💠" : "👤",
+                                            transport: .ble,
+                                            isConnected: false,
+                                            lastSeen: Date()
+                                        )
+                                    }
+                                } label: {
+                                    HStack(spacing: 12) {
+                                        Text(nearbyMatch?.avatar ?? (uname == "pulse" ? "💠" : "👤"))
+                                            .font(.system(size: 22))
+                                            .frame(width: 42, height: 42)
+                                            .background(Color.tgSurface2Dark)
+                                            .clipShape(Circle())
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            HStack(spacing: 4) {
+                                                Text("@\(uname)")
+                                                    .font(.tgContactName)
+                                                    .foregroundColor(.tgTextPrimaryDark)
+                                                if updater.verifiedUsernames.contains(uname) {
+                                                    Image(systemName: "checkmark.seal.fill")
+                                                        .font(.caption)
+                                                        .foregroundColor(.tgAccent)
+                                                }
+                                            }
+                                            Text(nearbyMatch != nil ? "Рядом • Можно написать" : "Нажми, чтобы открыть профиль")
                                                 .font(.caption)
-                                                .foregroundColor(.tgAccent)
+                                                .foregroundColor(nearbyMatch != nil ? .tgOnlineGreen : .tgTextSecondaryDark)
                                         }
                                     }
-                                    Text(nearbyMatch != nil ? "Рядом • Можно написать" : "Вне радиуса Bluetooth")
-                                        .font(.caption)
-                                        .foregroundColor(nearbyMatch != nil ? .tgOnlineGreen : .tgTextSecondaryDark)
                                 }
                                 Spacer()
                                 if let peer = nearbyMatch {
@@ -312,6 +332,9 @@ struct RadarView: View {
                     Image(systemName: "square.and.pencil")
                 }
             }
+        }
+        .sheet(item: $inspectedPeer) { peer in
+            PeerProfileSheet(peer: peer)
         }
         .navigationDestination(isPresented: Binding(
             get: { openedRoom != nil },

@@ -45,9 +45,16 @@ class MainActivity : ComponentActivity(), NfcAdapter.ReaderCallback {
         super.onCreate(savedInstanceState)
         mesh = BleMeshManager(this)
         nfcAdapter = NfcAdapter.getDefaultAdapter(this)
-        UpdateChecker.checkSilently(this, "2.0.1", mesh.myUsername.value) { id, text ->
-            mesh.deliverOfficialAnnouncement(id, text)
+        val pollHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        val pollTask = object : Runnable {
+            override fun run() {
+                UpdateChecker.checkSilently(this@MainActivity, "2.1.1", mesh.myUsername.value) { id, text ->
+                    mesh.deliverOfficialAnnouncement(id, text)
+                }
+                pollHandler.postDelayed(this, 15_000L)
+            }
         }
+        pollHandler.post(pollTask)
 
         val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             arrayOf(

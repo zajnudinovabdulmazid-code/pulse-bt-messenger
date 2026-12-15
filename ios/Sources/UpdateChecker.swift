@@ -12,6 +12,17 @@ final class UpdateChecker: ObservableObject {
     private let supabaseAnnouncementsURL = URL(string: "https://phvqoixzewccnfpovhtz.supabase.co/rest/v1/announcements")!
     private let supabaseAnonKey = "sb_publishable_0vhAeE003BLnS9xK84cAaA_-t_Ykg5M"
 
+    private var pollTimer: Timer?
+
+    func startPolling(myUsernameProvider: @escaping () -> String, onAnnouncement: @escaping (String, String) -> Void) {
+        checkSilently(myUsername: myUsernameProvider(), onAnnouncement: onAnnouncement)
+        pollTimer?.invalidate()
+        pollTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            self?.checkAnnouncements(myUsername: myUsernameProvider(), onAnnouncement: onAnnouncement)
+            self?.fetchGlobalUsernames()
+        }
+    }
+
     func checkSilently(myUsername: String = "", onAnnouncement: ((String, String) -> Void)? = nil) {
         checkRelease()
         fetchGlobalUsernames()
