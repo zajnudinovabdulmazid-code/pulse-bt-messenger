@@ -109,28 +109,52 @@ final class MeshManager: NSObject, ObservableObject {
     private func setupOnlineRelay() {
         onlineRelay.onMessageReceived = { [weak self] id, fromUser, body in
             guard let self = self else { return }
-            let chatId = "online_\(fromUser)"
-            if !self.rooms.contains(where: { $0.id == chatId }) {
-                self.rooms.insert(
-                    ChatRoom(id: chatId, title: "@\(fromUser)", avatar: "🌐", isGroup: false, memberIds: [chatId], lastMessageText: body, lastMessageDate: Date(), supportsPhotos: false),
-                    at: 0
+            let deliver: (String) -> Void = { plainText in
+                let chatId = "online_\(fromUser)"
+                if !self.rooms.contains(where: { $0.id == chatId }) {
+                    self.rooms.insert(
+                        ChatRoom(id: chatId, title: "@\(fromUser)", avatar: "🌐", isGroup: false, memberIds: [chatId], lastMessageText: plainText, lastMessageDate: Date(), supportsPhotos: false),
+                        at: 0
+                    )
+                }
+                let msg = ChatMessage(
+                    id: id,
+                    chatId: chatId,
+                    senderId: chatId,
+                    senderName: "@\(fromUser)",
+                    text: plainText,
+                    imageData: nil,
+                    timestamp: Date(),
+                    isFromMe: false,
+                    status: .delivered,
+                    ttlSeconds: 0,
+                    expiresAt: nil
                 )
+                self.appendMessage(msg)
+                self.voiceAndNotify.sendLocalNotification(title: "@\(fromUser)", body: plainText)
             }
-            let msg = ChatMessage(
-                id: id,
-                chatId: chatId,
-                senderId: chatId,
-                senderName: "@\(fromUser)",
-                text: body,
-                imageData: nil,
-                timestamp: Date(),
-                isFromMe: false,
-                status: .delivered,
-                ttlSeconds: 0,
-                expiresAt: nil
-            )
-            self.appendMessage(msg)
-            self.voiceAndNotify.sendLocalNotification(title: "@\(fromUser)", body: body)
+
+            if body.hasPrefix("E2E:") {
+                let b64 = String(body.dropFirst(4))
+                let tryDecrypt: () -> String? = {
+                    guard let cipher = Data(base64Encoded: b64),
+                          let plain = self.crypto.decrypt(cipher, peerId: fromUser, passphrase: ""),
+                          let str = String(data: plain, encoding: .utf8) else { return nil }
+                    return str
+                }
+                if self.crypto.hasECDHKey(for: fromUser), let dec = tryDecrypt() {
+                    deliver(dec)
+                } else {
+                    self.onlineRelay.fetchUserProfile(username: fromUser) { prof in
+                        if let pk = prof?.public_key, !pk.isEmpty {
+                            _ = self.crypto.deriveSharedKey(peerId: fromUser, remotePublicKeyBase64: pk)
+                        }
+                        deliver(tryDecrypt() ?? "🔒 Зашифрованное сообщение")
+                    }
+                }
+            } else {
+                deliver(body)
+            }
         }
         onlineRelay.onAckReceived = { [weak self] id, delivered in
             if delivered {
@@ -446,7 +470,24 @@ final class MeshManager: NSObject, ObservableObject {
 
         if chatId.hasPrefix("online_") {
             let targetUser = String(chatId.dropFirst("online_".count))
-            onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: trimmed)
+            let sendEncrypted: () -> Void = {
+                if self.crypto.hasECDHKey(for: targetUser),
+                   let cipher = self.crypto.encrypt(Data(trimmed.utf8), peerId: targetUser, passphrase: "") {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: "E2E:" + cipher.base64EncodedString())
+                } else {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: trimmed)
+                }
+            }
+            if crypto.hasECDHKey(for: targetUser) {
+                sendEncrypted()
+            } else {
+                onlineRelay.fetchUserProfile(username: targetUser) { [weak self] prof in
+                    if let pk = prof?.public_key, !pk.isEmpty {
+                        _ = self?.crypto.deriveSharedKey(peerId: targetUser, remotePublicKeyBase64: pk)
+                    }
+                    sendEncrypted()
+                }
+            }
             return
         }
 

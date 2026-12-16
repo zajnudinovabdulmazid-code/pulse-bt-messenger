@@ -2,9 +2,21 @@ import Foundation
 import CryptoKit
 
 final class CryptoHelper {
-    private let privateKey = P256.KeyAgreement.PrivateKey()
+    private let privateKey: P256.KeyAgreement.PrivateKey
     private var peerKeys: [String: SymmetricKey] = [:]
     private var peerFingerprints: [String: String] = [:]
+
+    init() {
+        if let saved = KeychainHelper.load(key: "pulse_e2e_privkey"),
+           let raw = Data(base64Encoded: saved),
+           let key = try? P256.KeyAgreement.PrivateKey(rawRepresentation: raw) {
+            self.privateKey = key
+        } else {
+            let key = P256.KeyAgreement.PrivateKey()
+            KeychainHelper.save(key.rawRepresentation.base64EncodedString(), key: "pulse_e2e_privkey")
+            self.privateKey = key
+        }
+    }
 
     private static let fpEmojis = ["🦊","⚡️","🌊","🚀","🔐","🌙","🔥","🎧","👾","💎","🛰️","🛡️","🍀","🎯","🧩","⭐️"]
 

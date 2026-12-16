@@ -143,18 +143,22 @@ final class AuthManager: ObservableObject {
         }.resume()
     }
 
-    func syncProfile(username: String, displayName: String, bio: String, avatar: String, onTokenUpdated: ((String) -> Void)? = nil) {
+    func syncProfile(username: String, displayName: String, bio: String, avatar: String, avatarPhotoBase64: String? = nil, onTokenUpdated: ((String) -> Void)? = nil) {
         guard let tok = token else { return }
         var req = URLRequest(url: URL(string: "\(baseURL)/api/profile")!)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
-        req.httpBody = try? JSONSerialization.data(withJSONObject: [
+        var payload: [String: Any] = [
             "username": username,
             "display_name": displayName,
             "bio": bio,
             "avatar": avatar
-        ])
+        ]
+        if let photo = avatarPhotoBase64 {
+            payload["avatar_photo"] = photo
+        }
+        req.httpBody = try? JSONSerialization.data(withJSONObject: payload)
         URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }

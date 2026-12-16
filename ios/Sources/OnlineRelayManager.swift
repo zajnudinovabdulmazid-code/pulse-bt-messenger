@@ -6,11 +6,19 @@ struct RemoteUserProfile: Identifiable, Hashable, Codable {
     let display_name: String
     let bio: String
     let avatar: String
+    let avatar_photo: String?
     let verified: Bool
     let is_online: Bool?
     let last_seen: Int64?
+    let public_key: String?
+    let extra_usernames: [String]?
 
     var isOnlineNow: Bool { is_online == true }
+
+    var avatarImageData: Data? {
+        guard let b64 = avatar_photo, !b64.isEmpty else { return nil }
+        return Data(base64Encoded: b64)
+    }
 
     var statusText: String {
         if is_online == true { return "в сети" }

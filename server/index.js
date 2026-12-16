@@ -89,9 +89,24 @@ async function initDB() {
       avatar TEXT DEFAULT '⚡️',
       verified BOOLEAN DEFAULT FALSE,
       last_seen BIGINT DEFAULT 0,
+      avatar_photo TEXT DEFAULT '',
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
     ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen BIGINT DEFAULT 0;
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_photo TEXT DEFAULT '';
+    CREATE TABLE IF NOT EXISTS user_aliases (
+      alias TEXT PRIMARY KEY,
+      owner_username TEXT NOT NULL
+    );
+    INSERT INTO user_aliases (alias, owner_username) VALUES
+      ('pulse', 'pulse_creator'),
+      ('creator', 'pulse_creator'),
+      ('admin', 'pulse_creator'),
+      ('support', 'pulse_creator'),
+      ('official', 'pulse_creator'),
+      ('dev', 'pulse_creator'),
+      ('owner', 'pulse_creator')
+    ON CONFLICT (alias) DO NOTHING;
     CREATE TABLE IF NOT EXISTS backups (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       encrypted_blob TEXT NOT NULL,
@@ -159,8 +174,12 @@ const server = http.createServer(async (req, res) => {
         }
         emailCodes.delete(email);
       }
-      if (!/^[a-z0-9_]{4,24}$/.test(username) || ["pulse", "pulse_official", "admin", "support"].includes(username)) {
-        return sendJson(res, 400, { error: "Недопустимый или зарезервированный @юзернейм" });
+      if (!/^[a-z0-9_]{4,24}$/.test(username)) {
+        return sendJson(res, 400, { error: "Недопустимый @юзернейм (4–24 символа: a-z, 0-9, _)" });
+      }
+      const aliasCheck = await pool.query("SELECT owner_username FROM user_aliases WHERE alias = $1", [username]);
+      if (aliasCheck.rows.length > 0) {
+        return sendJson(res, 409, { error: "Этот @юзернейм уже занят" });
       }
 
       const id = crypto.randomUUID();
@@ -217,7 +236,12 @@ const server = http.createServer(async (req, res) => {
       const qStr = (url.searchParams.get("q") || "").trim().replace(/^@/, "").toLowerCase();
       if (!qStr) return sendJson(res, 200, []);
       const q = await pool.query(
-        "SELECT username, display_name, bio, avatar, verified, last_seen FROM users WHERE username LIKE $1 OR lower(display_name) LIKE $1 ORDER BY verified DESC, username ASC LIMIT 20",
+        `SELECT DISTINCT u.username, u.display_name, u.bio, u.avatar, u.avatar_photo, u.verified, u.last_seen, u.public_key,
+          COALESCE((SELECT array_agg(a.alias ORDER BY a.alias) FROM user_aliases a WHERE a.owner_username = u.username), ARRAY[]::TEXT[]) AS extra_usernames
+         FROM users u
+         LEFT JOIN user_aliases a ON a.owner_username = u.username
+         WHERE u.username LIKE $1 OR lower(u.display_name) LIKE $1 OR a.alias LIKE $1
+         ORDER BY u.verified DESC, u.username ASC LIMIT 20`,
         [`%${qStr}%`]
       );
       const rows = q.rows.map((u) => ({
@@ -228,10 +252,17 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, rows);
     }
 
-    // GET /api/user/:username (public profile + E2E public key + real online/last_seen)
+    // GET /api/user/:username (supports main username OR any alias in user_aliases + returns extra_usernames & avatar_photo)
     if (req.method === "GET" && url.pathname.startsWith("/api/user/")) {
       const uname = url.pathname.replace("/api/user/", "").trim().toLowerCase();
-      const q = await pool.query("SELECT username, display_name, bio, avatar, verified, public_key, last_seen FROM users WHERE username = $1", [uname]);
+      const aliasRow = await pool.query("SELECT owner_username FROM user_aliases WHERE alias = $1", [uname]);
+      const targetUser = aliasRow.rows.length > 0 ? aliasRow.rows[0].owner_username : uname;
+      const q = await pool.query(
+        `SELECT u.username, u.display_name, u.bio, u.avatar, u.avatar_photo, u.verified, u.public_key, u.last_seen,
+          COALESCE((SELECT array_agg(a.alias ORDER BY a.alias) FROM user_aliases a WHERE a.owner_username = u.username), ARRAY[]::TEXT[]) AS extra_usernames
+         FROM users u WHERE u.username = $1`,
+        [targetUser]
+      );
       if (q.rows.length === 0) return sendJson(res, 404, { error: "Not found" });
       const u = q.rows[0];
       return sendJson(res, 200, {
@@ -249,18 +280,23 @@ const server = http.createServer(async (req, res) => {
       if (!session) return sendJson(res, 401, { error: "Unauthorized" });
       const body = await readJsonBody(req);
       const newUsername = body.username ? String(body.username).trim().replace(/^@/, "").toLowerCase() : null;
+      const avatarPhoto = typeof body.avatar_photo === "string" ? body.avatar_photo : null;
       try {
-        if (newUsername && /^[a-z0-9_]{4,24}$/.test(newUsername) && !["pulse", "pulse_official", "admin", "support"].includes(newUsername)) {
+        if (newUsername && /^[a-z0-9_]{4,24}$/.test(newUsername)) {
+          const aliasOwner = await pool.query("SELECT owner_username FROM user_aliases WHERE alias = $1", [newUsername]);
+          if (aliasOwner.rows.length > 0 && aliasOwner.rows[0].owner_username !== session.username) {
+            return sendJson(res, 409, { error: "Этот @юзернейм уже занят" });
+          }
           await pool.query(
-            "UPDATE users SET username = $1, display_name = $2, bio = $3, avatar = $4 WHERE id = $5",
-            [newUsername, String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
+            "UPDATE users SET username = $1, display_name = $2, bio = $3, avatar = $4, avatar_photo = COALESCE($5, avatar_photo) WHERE id = $6",
+            [newUsername, String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), avatarPhoto, session.id]
           );
           const newToken = signToken({ id: session.id, username: newUsername, email: session.email });
           return sendJson(res, 200, { ok: true, token: newToken, username: newUsername });
         } else {
           await pool.query(
-            "UPDATE users SET display_name = $1, bio = $2, avatar = $3 WHERE id = $4",
-            [String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
+            "UPDATE users SET display_name = $1, bio = $2, avatar = $3, avatar_photo = COALESCE($4, avatar_photo) WHERE id = $5",
+            [String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), avatarPhoto, session.id]
           );
           return sendJson(res, 200, { ok: true });
         }

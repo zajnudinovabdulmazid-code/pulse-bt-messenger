@@ -426,6 +426,8 @@ struct ChatDetailView: View {
     @State private var isVoiceLocked = false
     @State private var voiceDragOffset: CGSize = .zero
     @State private var pulseWave = false
+    @State private var voicePressStart: Date?
+    @State private var showVoiceHint = false
 
     private var peerUsername: String {
         room.title.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
@@ -549,6 +551,19 @@ struct ChatDetailView: View {
 
                 // Floating Telegram iOS 26 Compose Bar + Hold/Lock/Swipe-to-Cancel Voice Recording
                 ZStack(alignment: .bottomTrailing) {
+                    // Tooltip on quick tap: "Удерживайте, чтобы записать голосовое"
+                    if showVoiceHint && !mesh.voiceAndNotify.isRecording {
+                        Text("Удерживайте, чтобы записать голосовое")
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundColor(.tgTextPrimaryDark)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(Color.tgGlassFill, in: Capsule())
+                            .shadow(color: .black.opacity(0.15), radius: 8, y: 3)
+                            .offset(x: -10, y: -56)
+                            .transition(.scale(scale: 0.85, anchor: .bottomTrailing).combined(with: .opacity))
+                    }
+
                     // Floating Lock Pill above Mic (slide UP to lock; when locked stays visible with ⌄ so pulling DOWN unlocks)
                     if mesh.voiceAndNotify.isRecording {
                         VStack(spacing: 6) {
@@ -743,6 +758,7 @@ struct ChatDetailView: View {
                                 DragGesture(minimumDistance: 0)
                                     .onChanged { val in
                                         if !mesh.voiceAndNotify.isRecording {
+                                            voicePressStart = Date()
                                             UIImpactFeedbackGenerator(style: .medium).impactOccurred()
                                             mesh.voiceAndNotify.startRecording()
                                             withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
@@ -769,13 +785,28 @@ struct ChatDetailView: View {
                                     }
                                     .onEnded { _ in
                                         if mesh.voiceAndNotify.isRecording && !isVoiceLocked {
-                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                                            mesh.voiceAndNotify.stopRecording { data in
-                                                mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
-                                            }
-                                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                                                voiceDragOffset = .zero
-                                                pulseWave = false
+                                            let held = Date().timeIntervalSince(voicePressStart ?? Date())
+                                            if held < 0.28 {
+                                                // Quick tap -> cancel & show hint tooltip with haptic
+                                                mesh.voiceAndNotify.cancelRecording()
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                                    voiceDragOffset = .zero
+                                                    pulseWave = false
+                                                    showVoiceHint = true
+                                                }
+                                                DispatchQueue.main.asyncAfter(deadline: .now() + 2.2) {
+                                                    withAnimation(.easeOut(duration: 0.2)) { showVoiceHint = false }
+                                                }
+                                            } else {
+                                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                                mesh.voiceAndNotify.stopRecording { data in
+                                                    mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
+                                                }
+                                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                                    voiceDragOffset = .zero
+                                                    pulseWave = false
+                                                }
                                             }
                                         }
                                     }
@@ -875,6 +906,29 @@ struct TgBubbleRow: View {
 
 // MARK: - 3. Telegram iOS 26 Profile Screen (matches photo_6)
 
+struct FlowLayoutChips: View {
+    let items: [String]
+    var onTap: (String) -> Void
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(items, id: \.self) { item in
+                    Button { onTap(item) } label: {
+                        Text(item)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundColor(.tgAccentLight)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                            .background(Color.tgAccent.opacity(0.14), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
 struct TelegramProfileView: View {
     @EnvironmentObject var mesh: MeshManager
     @Environment(\.dismiss) var dismiss
@@ -901,9 +955,17 @@ struct TelegramProfileView: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    // Centered 104pt Avatar + Name + Real Online / Last Seen Status
+                    // Centered 104pt Avatar (real VPS photo if set, else monogram) + Name + Real Online / Last Seen Status
                     VStack(spacing: 8) {
-                        TgMonogramAvatar(name: liveProfile?.display_name ?? name, size: 104)
+                        if let imgData = liveProfile?.avatarImageData, let uiImg = UIImage(data: imgData) {
+                            Image(uiImage: uiImg)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 104, height: 104)
+                                .clipShape(Circle())
+                        } else {
+                            TgMonogramAvatar(name: liveProfile?.display_name ?? name, size: 104)
+                        }
                         HStack(spacing: 5) {
                             Text(liveProfile?.display_name ?? name)
                                 .font(.system(size: 26, weight: .bold))
@@ -999,6 +1061,22 @@ struct TelegramProfileView: View {
                                 .padding(.vertical, 12)
                             }
                             .buttonStyle(.plain)
+                            Divider().background(Color.tgDividerDark).padding(.leading, 18)
+                        }
+
+                        if let extras = liveProfile?.extra_usernames, !extras.isEmpty {
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text("дополнительные имена (\(extras.count))")
+                                    .font(.system(size: 13))
+                                    .foregroundColor(.tgTextSecondaryDark)
+                                FlowLayoutChips(items: extras.map { "@\($0)" }) { tapped in
+                                    UIPasteboard.general.string = tapped
+                                    copied = true
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.horizontal, 18)
+                            .padding(.vertical, 12)
                             Divider().background(Color.tgDividerDark).padding(.leading, 18)
                         }
 
@@ -1323,7 +1401,14 @@ struct EditProfileSheet: View {
                         mesh.myName = nameInput
                         mesh.myUsername = clean
                         mesh.myBio = bioInput
-                        auth.syncProfile(username: clean, displayName: nameInput, bio: bioInput, avatar: mesh.myAvatar) { newTok in
+                        var b64Photo: String? = nil
+                        if let raw = mesh.myAvatarPhotoData, let img = UIImage(data: raw) {
+                            let target = CGSize(width: 256, height: 256)
+                            let renderer = UIGraphicsImageRenderer(size: target)
+                            let resized = renderer.image { _ in img.draw(in: CGRect(origin: .zero, size: target)) }
+                            b64Photo = resized.jpegData(compressionQuality: 0.72)?.base64EncodedString()
+                        }
+                        auth.syncProfile(username: clean, displayName: nameInput, bio: bioInput, avatar: mesh.myAvatar, avatarPhotoBase64: b64Photo) { newTok in
                             mesh.onlineRelay.connect(username: clean, explicitToken: newTok)
                         }
                         dismiss()
