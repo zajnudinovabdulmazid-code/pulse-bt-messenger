@@ -153,10 +153,8 @@ struct ChatsView: View {
     @EnvironmentObject var mesh: MeshManager
     @EnvironmentObject var auth: AuthManager
     @State private var searchText = ""
-    @State private var searchResults: [UserSearchResult] = []
-    @State private var isSearching = false
     @State private var activeChatRoom: ChatRoom?
-    @State private var selectedProfile: UserSearchResult?
+    @State private var selectedProfile: RemoteUserProfile?
     @State private var showSearchField = false
 
     private var visibleRooms: [ChatRoom] {
@@ -225,7 +223,7 @@ struct ChatsView: View {
                 if !searchText.isEmpty {
                     Button {
                         searchText = ""
-                        searchResults = []
+                        mesh.onlineRelay.searchResults = []
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundColor(.tgTextSecondaryDark)
@@ -249,19 +247,18 @@ struct ChatsView: View {
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.tgTextSecondaryDark)
                             Spacer()
-                            if isSearching { ProgressView().scaleEffect(0.75) }
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
                         .background(Color.tgSurface1Dark.opacity(0.6))
 
-                        if searchResults.isEmpty && !isSearching {
+                        if mesh.onlineRelay.searchResults.isEmpty {
                             Text("Никого не найдено")
                                 .font(.subheadline)
                                 .foregroundColor(.tgTextSecondaryDark)
                                 .padding(.vertical, 24)
                         } else {
-                            ForEach(searchResults) { user in
+                            ForEach(mesh.onlineRelay.searchResults) { user in
                                 Button {
                                     selectedProfile = user
                                 } label: {
@@ -343,28 +340,19 @@ struct ChatsView: View {
         .background(Color.tgCanvasDark.ignoresSafeArea())
         .toolbar(.hidden, for: .navigationBar)
         .onChange(of: searchText) { query in
-            let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !q.isEmpty else { searchResults = []; return }
-            isSearching = true
-            Task {
-                let res = await auth.searchUsers(query: q)
-                await MainActor.run {
-                    self.searchResults = res
-                    self.isSearching = false
-                }
-            }
+            mesh.onlineRelay.searchUsers(query: query)
         }
         .sheet(item: $selectedProfile) { user in
             TelegramProfileView(
                 name: user.display_name,
                 username: user.username,
-                bio: user.bio ?? "",
-                isVerified: user.username.lowercased() == "pulse_creator",
+                bio: user.bio,
+                isVerified: user.verified || user.username.lowercased() == "pulse_creator",
                 onMessage: {
-                    let room = mesh.getOrCreateOnlineRoom(username: user.username, displayName: user.display_name)
+                    let room = mesh.openOnlineChat(username: user.username)
                     selectedProfile = nil
                     searchText = ""
-                    searchResults = []
+                    mesh.onlineRelay.searchResults = []
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
                         activeChatRoom = room
                     }
@@ -383,7 +371,12 @@ struct ChatsView: View {
 }
 
 struct TgChatListRow: View {
+    @EnvironmentObject var mesh: MeshManager
     let room: ChatRoom
+
+    private var lastMsg: ChatMessage? {
+        (mesh.messages[room.id] ?? []).last
+    }
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -396,7 +389,7 @@ struct TgChatListRow: View {
                         .foregroundColor(.white)
                         .lineLimit(1)
                     Spacer()
-                    if let last = room.messages.last {
+                    if let last = lastMsg {
                         Text(last.timestamp, style: .time)
                             .font(.tgTimestampList)
                             .foregroundColor(.tgTextSecondaryDark)
@@ -404,19 +397,11 @@ struct TgChatListRow: View {
                 }
 
                 HStack(alignment: .center) {
-                    Text(room.messages.last?.text ?? "Нет сообщений")
+                    Text(lastMsg?.text ?? "Нет сообщений")
                         .font(.tgChatPreview)
                         .foregroundColor(.tgTextSecondaryDark)
                         .lineLimit(2)
                     Spacer()
-                    if room.unreadCount > 0 {
-                        Text("\(room.unreadCount)")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundColor(.white)
-                            .padding(.horizontal, 7)
-                            .frame(minWidth: 22, minHeight: 22)
-                            .background(Color.tgAccent, in: Capsule())
-                    }
                 }
             }
         }
@@ -439,7 +424,7 @@ struct ChatDetailView: View {
     @State private var showProfile = false
 
     private var currentMessages: [ChatMessage] {
-        mesh.rooms.first(where: { $0.id == room.id })?.messages ?? []
+        mesh.messages[room.id] ?? []
     }
 
     var body: some View {
@@ -536,7 +521,7 @@ struct ChatDetailView: View {
                     }
                     .onChange(of: selectedPhotoItem) { newItem in
                         Task {
-                            if let data = try? await newItem?.loadTransferable(type: Data.self) {
+                            if let item = newItem, let data = try? await item.loadTransferable(type: Data.self) {
                                 await MainActor.run { mesh.sendPhoto(data, in: room.id, ttl: selectedTTL) }
                             }
                         }
@@ -941,10 +926,8 @@ struct SettingsView: View {
                     // Card 4: Облачный бэкап (Zero-Knowledge)
                     VStack(spacing: 0) {
                         Button {
-                            Task {
-                                if let json = try? JSONEncoder().encode(mesh.rooms) {
-                                    await auth.uploadEncryptedBackup(plainData: json)
-                                }
+                            if let data = mesh.exportHistoryData() {
+                                auth.uploadEncryptedBackup(historyData: data)
                             }
                         } label: {
                             HStack(spacing: 14) {
@@ -959,11 +942,8 @@ struct SettingsView: View {
                         Divider().background(Color.tgDividerDark).padding(.leading, 60)
 
                         Button {
-                            Task {
-                                if let data = await auth.restoreEncryptedBackup(),
-                                   let restored = try? JSONDecoder().decode([ChatRoom].self, from: data) {
-                                    await MainActor.run { mesh.rooms = restored }
-                                }
+                            auth.restoreEncryptedBackup { data in
+                                mesh.importHistoryData(data)
                             }
                         } label: {
                             HStack(spacing: 14) {
@@ -1066,26 +1046,16 @@ struct EditProfileSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isSaving ? "..." : "Готово") {
-                        isSaving = true
-                        errorMsg = nil
-                        Task {
-                            let ok = await auth.updateProfile(username: usernameInput, displayName: nameInput, bio: bioInput)
-                            await MainActor.run {
-                                isSaving = false
-                                if ok {
-                                    mesh.myName = auth.displayName
-                                    mesh.myUsername = auth.username
-                                    mesh.myBio = auth.bio
-                                    mesh.onlineRelay.connect(username: auth.username)
-                                    dismiss()
-                                } else {
-                                    errorMsg = auth.errorMessage ?? "Ошибка сохранения"
-                                }
-                            }
+                    Button("Готово") {
+                        let clean = usernameInput.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+                        mesh.myName = nameInput
+                        mesh.myUsername = clean
+                        mesh.myBio = bioInput
+                        auth.syncProfile(username: clean, displayName: nameInput, bio: bioInput, avatar: mesh.myAvatar) { newTok in
+                            mesh.onlineRelay.connect(username: clean, explicitToken: newTok)
                         }
+                        dismiss()
                     }
-                    .disabled(isSaving)
                 }
             }
             .onAppear {
@@ -1095,7 +1065,7 @@ struct EditProfileSheet: View {
             }
             .onChange(of: selectedAvatar) { newItem in
                 Task {
-                    if let data = try? await newItem?.loadTransferable(type: Data.self) {
+                    if let item = newItem, let data = try? await item.loadTransferable(type: Data.self) {
                         await MainActor.run { mesh.myAvatarPhotoData = data }
                     }
                 }
@@ -1166,15 +1136,15 @@ struct AuthView: View {
                                     .foregroundColor(.white)
 
                                 Button {
-                                    Task { await auth.sendVerificationCode(email: email) }
+                                    auth.sendVerificationCode(email: email)
                                 } label: {
-                                    Text(auth.codeSent ? "Повтор" : "Код")
+                                    Text("Код")
                                         .font(.subheadline.bold())
                                         .foregroundColor(.white)
                                         .padding(.horizontal, 16).padding(.vertical, 14)
                                         .background(Color.tgAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 }
-                                .disabled(auth.isLoading || email.isEmpty)
+                                .disabled(auth.isLoading || !email.contains("@"))
                             }
 
                             TextField("@username", text: $username)
@@ -1196,27 +1166,28 @@ struct AuthView: View {
                     }
 
                     Button {
-                        Task {
-                            let ok: Bool
-                            if isRegisterMode {
-                                ok = await auth.register(
-                                    email: email,
-                                    password: password,
-                                    code: code,
-                                    username: username,
-                                    displayName: displayName.isEmpty ? username : displayName,
-                                    publicKeyBase64: CryptoHelper.shared.myPublicKeyBase64
-                                )
-                            } else {
-                                ok = await auth.login(email: email, password: password)
+                        if isRegisterMode {
+                            auth.register(
+                                email: email,
+                                password: password,
+                                code: code,
+                                username: username,
+                                displayName: displayName.isEmpty ? username : displayName,
+                                publicKey: mesh.crypto.publicKeyBase64
+                            ) { u, name, bio, av in
+                                mesh.myUsername = u
+                                mesh.myName = name
+                                mesh.myBio = bio
+                                mesh.myAvatar = av
+                                mesh.onlineRelay.connect(username: u)
                             }
-                            if ok {
-                                await MainActor.run {
-                                    mesh.myUsername = auth.username
-                                    mesh.myName = auth.displayName
-                                    mesh.myBio = auth.bio
-                                    mesh.onlineRelay.connect(username: auth.username)
-                                }
+                        } else {
+                            auth.login(email: email, password: password, publicKey: mesh.crypto.publicKeyBase64) { u, name, bio, av in
+                                mesh.myUsername = u
+                                mesh.myName = name
+                                mesh.myBio = bio
+                                mesh.myAvatar = av
+                                mesh.onlineRelay.connect(username: u)
                             }
                         }
                     } label: {
