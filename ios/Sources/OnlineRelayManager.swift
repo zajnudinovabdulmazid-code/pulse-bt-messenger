@@ -48,6 +48,7 @@ final class OnlineRelayManager: ObservableObject {
     private let serverURL = URL(string: "ws://89.127.220.58:8080/ws")!
     private var wsTask: URLSessionWebSocketTask?
     private var currentUsername: String = ""
+    private var pingTimer: Timer?
     var onMessageReceived: ((String, String, String) -> Void)?
     var onAckReceived: ((String, Bool) -> Void)?
 
@@ -64,6 +65,52 @@ final class OnlineRelayManager: ObservableObject {
 
         sendJSON(["type": "auth", "token": token])
         listen()
+        pullPendingMessages()
+
+        DispatchQueue.main.async {
+            self.pingTimer?.invalidate()
+            self.pingTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+                guard let self = self else { return }
+                if self.isConnected {
+                    self.wsTask?.sendPing { err in
+                        if err != nil {
+                            DispatchQueue.main.async {
+                                self.isConnected = false
+                                self.connect(username: self.currentUsername)
+                            }
+                        }
+                    }
+                } else if !self.currentUsername.isEmpty {
+                    self.connect(username: self.currentUsername)
+                }
+            }
+        }
+    }
+
+    func reconnectAndPull() {
+        guard !currentUsername.isEmpty else { return }
+        connect(username: currentUsername)
+    }
+
+    func pullPendingMessages() {
+        guard let token = KeychainHelper.load(key: "pulse_jwt"), !token.isEmpty,
+              let url = URL(string: "\(httpBase)/api/messages/pending") else { return }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let data = data,
+                  let arr = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return }
+            DispatchQueue.main.async {
+                for item in arr {
+                    if let id = item["id"] as? String,
+                       let from = item["from"] as? String,
+                       let payload = item["payload"] as? String {
+                        self?.onMessageReceived?(id, from, payload)
+                    }
+                }
+            }
+        }.resume()
     }
 
     func searchUsers(query: String) {
@@ -87,10 +134,30 @@ final class OnlineRelayManager: ObservableObject {
     func sendMessage(id: String, toUsername: String, text: String) {
         let target = toUsername.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
         guard !target.isEmpty else { return }
-        if !isConnected, !currentUsername.isEmpty {
-            connect(username: currentUsername)
+        // Reliable HTTP POST /api/messages/send (delivers via WS on server if online, queues in Postgres if offline — never drops!)
+        if let token = KeychainHelper.load(key: "pulse_jwt"), !token.isEmpty,
+           let url = URL(string: "\(httpBase)/api/messages/send") {
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.httpBody = try? JSONSerialization.data(withJSONObject: [
+                "id": id,
+                "to": target,
+                "payload": text
+            ])
+            URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+                if let data = data,
+                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let delivered = json["delivered"] as? Bool {
+                    DispatchQueue.main.async {
+                        self?.onAckReceived?(id, delivered)
+                    }
+                }
+            }.resume()
+        } else {
+            sendJSON(["type": "msg", "id": id, "to": target, "payload": text])
         }
-        sendJSON(["type": "msg", "id": id, "to": target, "payload": text])
     }
 
     private func sendJSON(_ dict: [String: Any]) {

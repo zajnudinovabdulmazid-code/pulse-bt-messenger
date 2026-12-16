@@ -34,14 +34,18 @@ class OnlineRelayManager {
 
     var onMessageReceived: ((id: String, fromUser: String, payload: String) -> Unit)? = null
 
+    private var currentToken: String = ""
+
     fun connect(jwtToken: String) {
         if (jwtToken.isBlank()) return
+        currentToken = jwtToken
         webSocket?.close(1000, "reconnect")
         val req = Request.Builder().url(wsUrl).build()
         webSocket = client.newWebSocket(req, object : WebSocketListener() {
             override fun onOpen(ws: WebSocket, response: Response) {
                 val authObj = JSONObject().put("type", "auth").put("token", jwtToken)
                 ws.send(authObj.toString())
+                pullPendingMessages()
             }
 
             override fun onMessage(ws: WebSocket, text: String) {
@@ -71,14 +75,50 @@ class OnlineRelayManager {
         })
     }
 
+    fun pullPendingMessages() {
+        if (currentToken.isBlank()) return
+        val req = Request.Builder()
+            .url("$httpBase/api/messages/pending")
+            .header("Authorization", "Bearer $currentToken")
+            .get()
+            .build()
+        client.newCall(req).enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {}
+            override fun onResponse(call: Call, response: Response) {
+                val body = response.body?.string() ?: return
+                try {
+                    val arr = JSONArray(body)
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        onMessageReceived?.invoke(o.optString("id"), o.optString("from"), o.optString("payload"))
+                    }
+                } catch (_: Exception) {}
+            }
+        })
+    }
+
     fun sendMessage(id: String, toUsername: String, payload: String) {
         val clean = toUsername.trim().removePrefix("@").lowercase()
-        val obj = JSONObject()
-            .put("type", "msg")
-            .put("id", id)
-            .put("to", clean)
-            .put("payload", payload)
-        webSocket?.send(obj.toString())
+        if (currentToken.isNotBlank()) {
+            val bodyJson = JSONObject().put("id", id).put("to", clean).put("payload", payload).toString()
+            val reqBody = RequestBody.create(MediaType.parse("application/json"), bodyJson)
+            val req = Request.Builder()
+                .url("$httpBase/api/messages/send")
+                .header("Authorization", "Bearer $currentToken")
+                .post(reqBody)
+                .build()
+            client.newCall(req).enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {}
+                override fun onResponse(call: Call, response: Response) { response.close() }
+            })
+        } else {
+            val obj = JSONObject()
+                .put("type", "msg")
+                .put("id", id)
+                .put("to", clean)
+                .put("payload", payload)
+            webSocket?.send(obj.toString())
+        }
     }
 
     fun searchUsers(query: String) {

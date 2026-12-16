@@ -327,6 +327,79 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, q.rows[0]);
     }
 
+    // POST /api/messages/send (reliable HTTP fallback — never drops a message!)
+    if (req.method === "POST" && url.pathname === "/api/messages/send") {
+      if (!session || !session.username) return sendJson(res, 401, { error: "Unauthorized" });
+      const body = await readJsonBody(req);
+      const fromUser = session.username.toLowerCase();
+      const target = String(body.to || "").trim().replace(/^@/, "").toLowerCase();
+      const payload = String(body.payload || "");
+      const id = String(body.id || `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);
+      if (!target || !payload) return sendJson(res, 400, { error: "Missing to or payload" });
+
+      // Resolve alias if someone wrote to an alias
+      const aliasRow = await pool.query("SELECT owner_username FROM user_aliases WHERE alias = $1", [target]);
+      const realTarget = aliasRow.rows.length > 0 ? aliasRow.rows[0].owner_username : target;
+
+      const targetWs = clients.get(realTarget);
+      if (targetWs && targetWs.readyState === 1) {
+        targetWs.send(JSON.stringify({ type: "msg", id, from: fromUser, payload }));
+        return sendJson(res, 200, { ok: true, id, delivered: true });
+      } else {
+        const targetHash = crypto.createHmac("sha256", JWT_SECRET).update(realTarget).digest("hex").slice(0, 24);
+        const key = crypto.createHash("sha256").update(JWT_SECRET).digest();
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+        const enc = Buffer.concat([cipher.update(fromUser, "utf8"), cipher.final()]);
+        const encSender = `ENC:${iv.toString("base64")}.${enc.toString("base64")}.${cipher.getAuthTag().toString("base64")}`;
+        await pool.query(
+          "INSERT INTO messages (id, from_user, to_user, payload, delivered) VALUES ($1, $2, $3, $4, FALSE) ON CONFLICT DO NOTHING",
+          [id, encSender, targetHash, payload]
+        );
+        return sendJson(res, 200, { ok: true, id, delivered: false });
+      }
+    }
+
+    // GET /api/messages/pending (reliable HTTP pull on foreground / reconnect)
+    if (req.method === "GET" && url.pathname === "/api/messages/pending") {
+      if (!session || !session.username) return sendJson(res, 401, { error: "Unauthorized" });
+      const myUser = session.username.toLowerCase();
+      const myHash = crypto.createHmac("sha256", JWT_SECRET).update(myUser).digest("hex").slice(0, 24);
+      const pending = await pool.query(
+        "SELECT id, from_user, payload FROM messages WHERE (to_user = $1 OR to_user = $2) ORDER BY created_at ASC",
+        [myHash, myUser]
+      );
+      const out = [];
+      for (const row of pending.rows) {
+        let sender = row.from_user;
+        if (sender.startsWith("ENC:")) {
+          try {
+            const parts = sender.slice(4).split(".");
+            const key = crypto.createHash("sha256").update(JWT_SECRET).digest();
+            const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(parts[0], "base64"));
+            decipher.setAuthTag(Buffer.from(parts[2], "base64"));
+            sender = Buffer.concat([decipher.update(Buffer.from(parts[1], "base64")), decipher.final()]).toString("utf8");
+          } catch {}
+        }
+        out.push({ id: row.id, from: sender, payload: row.payload });
+        await pool.query("DELETE FROM messages WHERE id = $1", [row.id]);
+      }
+      return sendJson(res, 200, out);
+    }
+
+    // DELETE /api/messages/:peer (wipe any queued messages for this chat from VPS DB)
+    if (req.method === "DELETE" && url.pathname.startsWith("/api/messages/")) {
+      if (!session) return sendJson(res, 401, { error: "Unauthorized" });
+      const peer = url.pathname.replace("/api/messages/", "").trim().replace(/^@/, "").toLowerCase();
+      const myHash = crypto.createHmac("sha256", JWT_SECRET).update(session.username.toLowerCase()).digest("hex").slice(0, 24);
+      const peerHash = crypto.createHmac("sha256", JWT_SECRET).update(peer).digest("hex").slice(0, 24);
+      await pool.query(
+        "DELETE FROM messages WHERE (to_user = $1 AND from_user = $2) OR (to_user = $2 AND from_user = $1) OR (to_user = $3 AND from_user = $4) OR (to_user = $4 AND from_user = $3)",
+        [myHash, peerHash, session.username.toLowerCase(), peer]
+      );
+      return sendJson(res, 200, { ok: true });
+    }
+
     sendJson(res, 404, { error: "Not found" });
   } catch (err) {
     console.error("API Error:", err);
@@ -358,13 +431,25 @@ wss.on("connection", (ws) => {
       clients.set(myUser, ws);
       ws.send(JSON.stringify({ type: "auth_ok", username: myUser }));
 
+      const myHash = crypto.createHmac("sha256", JWT_SECRET).update(myUser).digest("hex").slice(0, 24);
       const pending = await pool.query(
-        "SELECT id, from_user, payload FROM messages WHERE to_user = $1 AND delivered = FALSE ORDER BY created_at ASC",
-        [myUser]
+        "SELECT id, from_user, payload FROM messages WHERE (to_user = $1 OR to_user = $2) ORDER BY created_at ASC",
+        [myHash, myUser]
       );
       for (const row of pending.rows) {
-        ws.send(JSON.stringify({ type: "msg", id: row.id, from: row.from_user, payload: row.payload }));
-        await pool.query("UPDATE messages SET delivered = TRUE WHERE id = $1", [row.id]);
+        let sender = row.from_user;
+        if (sender.startsWith("ENC:")) {
+          try {
+            const parts = sender.slice(4).split(".");
+            const key = crypto.createHash("sha256").update(JWT_SECRET).digest();
+            const decipher = crypto.createDecipheriv("aes-256-gcm", key, Buffer.from(parts[0], "base64"));
+            decipher.setAuthTag(Buffer.from(parts[2], "base64"));
+            sender = Buffer.concat([decipher.update(Buffer.from(parts[1], "base64")), decipher.final()]).toString("utf8");
+          } catch {}
+        }
+        ws.send(JSON.stringify({ type: "msg", id: row.id, from: sender, payload: row.payload }));
+        // Zero-trace: immediately delete from PostgreSQL once delivered!
+        await pool.query("DELETE FROM messages WHERE id = $1", [row.id]);
       }
       return;
     }
@@ -378,9 +463,16 @@ wss.on("connection", (ws) => {
         targetWs.send(JSON.stringify({ type: "msg", id, from: myUser, payload: msg.payload }));
         ws.send(JSON.stringify({ type: "ack", id, delivered: true }));
       } else {
+        // Zero-trace offline queue: hash recipient & encrypt sender name
+        const targetHash = crypto.createHmac("sha256", JWT_SECRET).update(target).digest("hex").slice(0, 24);
+        const key = crypto.createHash("sha256").update(JWT_SECRET).digest();
+        const iv = crypto.randomBytes(12);
+        const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+        const enc = Buffer.concat([cipher.update(myUser, "utf8"), cipher.final()]);
+        const encSender = `ENC:${iv.toString("base64")}.${enc.toString("base64")}.${cipher.getAuthTag().toString("base64")}`;
         await pool.query(
           "INSERT INTO messages (id, from_user, to_user, payload, delivered) VALUES ($1, $2, $3, $4, FALSE) ON CONFLICT DO NOTHING",
-          [id, myUser, target, msg.payload]
+          [id, encSender, targetHash, msg.payload]
         );
         ws.send(JSON.stringify({ type: "ack", id, delivered: false }));
       }

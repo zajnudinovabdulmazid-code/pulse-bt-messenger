@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct PulseApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var mesh = MeshManager()
     @StateObject private var updater = UpdateChecker()
     @StateObject private var auth = AuthManager()
@@ -20,6 +21,11 @@ struct PulseApp: App {
             .environmentObject(auth)
             .onAppear {
                 updater.checkSilently()
+            }
+            .onChange(of: scenePhase) { phase in
+                if phase == .active && !mesh.myUsername.isEmpty {
+                    mesh.onlineRelay.reconnectAndPull()
+                }
             }
             .alert(
                 "Доступно обновление \(updater.availableVersion ?? "")",
