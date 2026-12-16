@@ -425,6 +425,9 @@ struct ChatDetailView: View {
     @State private var peerProfile: RemoteUserProfile?
     @State private var showChatSearch = false
     @State private var chatSearchQuery = ""
+    @State private var isVoiceLocked = false
+    @State private var voiceDragOffset: CGSize = .zero
+    @State private var pulseWave = false
 
     private var peerUsername: String {
         room.title.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
@@ -526,9 +529,15 @@ struct ChatDetailView: View {
                         } else {
                             LazyVStack(spacing: 4) {
                                 ForEach(currentMessages) { msg in
-                                    TgBubbleRow(msg: msg).id(msg.id)
+                                    TgBubbleRow(msg: msg)
+                                        .id(msg.id)
+                                        .transition(.asymmetric(
+                                            insertion: .scale(scale: 0.88, anchor: msg.isFromMe ? .bottomTrailing : .bottomLeading).combined(with: .opacity),
+                                            removal: .opacity
+                                        ))
                                 }
                             }
+                            .animation(.spring(response: 0.30, dampingFraction: 0.78), value: currentMessages.count)
                             .padding(.horizontal, 10)
                             .padding(.vertical, 10)
                         }
@@ -540,63 +549,45 @@ struct ChatDetailView: View {
                     }
                 }
 
-                // Floating Telegram iOS 26 Compose Bar (Circle Attach | Glass Capsule | Circle Mic/Send — matches photo_7)
-                HStack(alignment: .bottom, spacing: 8) {
-                    PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                        Image("TgAttach")
-                            .renderingMode(.template)
-                            .resizable()
-                            .scaledToFit()
-                            .frame(width: 22, height: 22)
-                            .foregroundColor(.white)
-                            .tgGlassCircle(size: 40)
-                    }
-                    .onChange(of: selectedPhotoItem) { newItem in
-                        Task {
-                            if let item = newItem, let data = try? await item.loadTransferable(type: Data.self) {
-                                await MainActor.run { mesh.sendPhoto(data, in: room.id, ttl: selectedTTL) }
-                            }
+                // Floating Telegram iOS 26 Compose Bar + Hold/Lock/Swipe-to-Cancel Voice Recording
+                ZStack(alignment: .bottomTrailing) {
+                    // Floating Lock Pill above Mic while holding (slide up to lock)
+                    if mesh.voiceAndNotify.isRecording && !isVoiceLocked {
+                        VStack(spacing: 6) {
+                            Image(systemName: voiceDragOffset.height < -45 ? "lock.fill" : "lock.open.fill")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundColor(voiceDragOffset.height < -45 ? .tgAccentLight : .white)
+                            Image(systemName: "chevron.up")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundColor(.tgTextSecondaryDark)
                         }
-                    }
-
-                    if mesh.voiceAndNotify.isRecording {
-                        HStack(spacing: 10) {
-                            Circle().fill(Color.tgDestructive).frame(width: 9, height: 9)
-                            Text(String(format: "%d:%02d", mesh.voiceAndNotify.recordingSeconds / 60, mesh.voiceAndNotify.recordingSeconds % 60))
-                                .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                                .foregroundColor(.white)
-                            Spacer()
-                            Text("← Отмена").font(.caption).foregroundColor(.tgTextSecondaryDark)
-                        }
-                        .padding(.horizontal, 14)
-                        .frame(height: 40)
+                        .frame(width: 40, height: 68)
                         .tgGlassPill()
-                        .gesture(DragGesture(minimumDistance: 30).onEnded { if $0.translation.width < -35 { mesh.voiceAndNotify.cancelRecording() } })
-                    } else {
-                        TextField("Сообщение", text: $inputText, axis: .vertical)
-                            .font(.system(size: 16))
-                            .foregroundColor(.white)
-                            .lineLimit(1...5)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 9)
-                            .frame(minHeight: 40)
-                            .tgGlassPill()
+                        .offset(x: -10, y: -64 + max(-24, min(0, voiceDragOffset.height * 0.35)))
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
 
-                    if inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                        Button {
-                            mesh.voiceAndNotify.toggleRecording { data in
-                                mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
+                    HStack(alignment: .bottom, spacing: 8) {
+                        if mesh.voiceAndNotify.isRecording && isVoiceLocked {
+                            // Locked mode: Cancel button on left
+                            Button {
+                                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    isVoiceLocked = false
+                                    voiceDragOffset = .zero
+                                    pulseWave = false
+                                }
+                                mesh.voiceAndNotify.cancelRecording()
+                            } label: {
+                                Image(systemName: "trash.fill")
+                                    .font(.system(size: 17))
+                                    .foregroundColor(.tgDestructive)
+                                    .tgGlassCircle(size: 40)
                             }
-                        } label: {
-                            if mesh.voiceAndNotify.isRecording {
-                                Image(systemName: "stop.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundColor(.white)
-                                    .frame(width: 40, height: 40)
-                                    .background(Color.tgDestructive, in: Circle())
-                            } else {
-                                Image("TgMic")
+                            .transition(.scale.combined(with: .opacity))
+                        } else if !mesh.voiceAndNotify.isRecording {
+                            PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
+                                Image("TgAttach")
                                     .renderingMode(.template)
                                     .resizable()
                                     .scaledToFit()
@@ -604,23 +595,166 @@ struct ChatDetailView: View {
                                     .foregroundColor(.white)
                                     .tgGlassCircle(size: 40)
                             }
+                            .onChange(of: selectedPhotoItem) { newItem in
+                                Task {
+                                    if let item = newItem, let data = try? await item.loadTransferable(type: Data.self) {
+                                        await MainActor.run { mesh.sendPhoto(data, in: room.id, ttl: selectedTTL) }
+                                    }
+                                }
+                            }
+                            .transition(.scale.combined(with: .opacity))
                         }
-                    } else {
-                        Button {
-                            UIImpactFeedbackGenerator(style: .soft).impactOccurred()
-                            mesh.sendText(inputText, in: room.id, ttl: selectedTTL)
-                            inputText = ""
-                        } label: {
-                            Image(systemName: "arrow.up")
-                                .font(.system(size: 18, weight: .bold))
+
+                        if mesh.voiceAndNotify.isRecording {
+                            HStack(spacing: 10) {
+                                Circle()
+                                    .fill(Color.tgDestructive)
+                                    .frame(width: 9, height: 9)
+                                    .scaleEffect(pulseWave ? 1.35 : 0.85)
+                                    .animation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true), value: pulseWave)
+
+                                Text(String(format: "%d:%02d", mesh.voiceAndNotify.recordingSeconds / 60, mesh.voiceAndNotify.recordingSeconds % 60))
+                                    .font(.system(size: 16, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.white)
+
+                                Spacer()
+
+                                if isVoiceLocked {
+                                    Text("Зафиксировано")
+                                        .font(.caption.weight(.medium))
+                                        .foregroundColor(.tgAccentLight)
+                                } else {
+                                    HStack(spacing: 4) {
+                                        Image(systemName: "chevron.left")
+                                            .font(.system(size: 11, weight: .semibold))
+                                        Text("Влево — отмена")
+                                            .font(.system(size: 13))
+                                    }
+                                    .foregroundColor(.tgTextSecondaryDark)
+                                    .offset(x: min(0, voiceDragOffset.width * 0.45))
+                                    .opacity(Double(max(0.15, 1.0 + voiceDragOffset.width / 110.0)))
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .frame(height: 40)
+                            .tgGlassPill()
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                        } else {
+                            TextField("Сообщение", text: $inputText, axis: .vertical)
+                                .font(.system(size: 16))
                                 .foregroundColor(.white)
-                                .frame(width: 40, height: 40)
-                                .background(Color.tgAccent, in: Circle())
+                                .lineLimit(1...5)
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 9)
+                                .frame(minHeight: 40)
+                                .tgGlassPill()
+                        }
+
+                        if !inputText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Button {
+                                UIImpactFeedbackGenerator(style: .soft).impactOccurred()
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.78)) {
+                                    mesh.sendText(inputText, in: room.id, ttl: selectedTTL)
+                                    inputText = ""
+                                }
+                            } label: {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(Color.tgAccent, in: Circle())
+                            }
+                            .transition(.scale.combined(with: .opacity))
+                        } else if mesh.voiceAndNotify.isRecording && isVoiceLocked {
+                            // Locked mode: Blue Send button on right
+                            Button {
+                                UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                mesh.voiceAndNotify.stopRecording { data in
+                                    mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
+                                }
+                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                    isVoiceLocked = false
+                                    voiceDragOffset = .zero
+                                    pulseWave = false
+                                }
+                            } label: {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 18, weight: .bold))
+                                    .foregroundColor(.white)
+                                    .frame(width: 40, height: 40)
+                                    .background(Color.tgAccent, in: Circle())
+                            }
+                            .transition(.scale.combined(with: .opacity))
+                        } else {
+                            // Hold-to-record Mic with Slide-Up-to-Lock & Slide-Left-to-Cancel
+                            ZStack {
+                                if mesh.voiceAndNotify.isRecording {
+                                    Circle()
+                                        .fill(Color.tgAccent.opacity(0.28))
+                                        .frame(width: 72, height: 72)
+                                        .scaleEffect(pulseWave ? 1.18 : 0.92)
+                                        .animation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true), value: pulseWave)
+                                }
+                                Image("TgMic")
+                                    .renderingMode(.template)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 22, height: 22)
+                                    .foregroundColor(.white)
+                                    .frame(width: mesh.voiceAndNotify.isRecording ? 52 : 40, height: mesh.voiceAndNotify.isRecording ? 52 : 40)
+                                    .background(mesh.voiceAndNotify.isRecording ? Color.tgAccent : Color.tgGlassFill, in: Circle())
+                                    .overlay(Circle().stroke(Color.tgGlassStroke, lineWidth: 0.6))
+                            }
+                            .frame(width: 40, height: 40)
+                            .gesture(
+                                DragGesture(minimumDistance: 0)
+                                    .onChanged { val in
+                                        if !mesh.voiceAndNotify.isRecording {
+                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                            mesh.voiceAndNotify.startRecording()
+                                            withAnimation(.spring(response: 0.25, dampingFraction: 0.75)) {
+                                                pulseWave = true
+                                            }
+                                        }
+                                        if !isVoiceLocked {
+                                            voiceDragOffset = val.translation
+                                            if val.translation.height < -65 {
+                                                UIImpactFeedbackGenerator(style: .heavy).impactOccurred()
+                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.75)) {
+                                                    isVoiceLocked = true
+                                                    voiceDragOffset = .zero
+                                                }
+                                            } else if val.translation.width < -95 {
+                                                UIImpactFeedbackGenerator(style: .rigid).impactOccurred()
+                                                withAnimation(.spring(response: 0.28, dampingFraction: 0.8)) {
+                                                    voiceDragOffset = .zero
+                                                    pulseWave = false
+                                                }
+                                                mesh.voiceAndNotify.cancelRecording()
+                                            }
+                                        }
+                                    }
+                                    .onEnded { _ in
+                                        if mesh.voiceAndNotify.isRecording && !isVoiceLocked {
+                                            UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                            mesh.voiceAndNotify.stopRecording { data in
+                                                mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
+                                            }
+                                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                                voiceDragOffset = .zero
+                                                pulseWave = false
+                                            }
+                                        }
+                                    }
+                            )
                         }
                     }
+                    .animation(.spring(response: 0.26, dampingFraction: 0.82), value: mesh.voiceAndNotify.isRecording)
+                    .animation(.spring(response: 0.26, dampingFraction: 0.82), value: isVoiceLocked)
+                    .animation(.spring(response: 0.22, dampingFraction: 0.82), value: inputText.isEmpty)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
             }
         }
         .toolbar(.hidden, for: .navigationBar)

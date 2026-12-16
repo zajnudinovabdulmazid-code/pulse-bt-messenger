@@ -34,7 +34,7 @@ final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDele
         }
     }
 
-    private func startRecording() {
+    func startRecording() {
         let session = AVAudioSession.sharedInstance()
         do {
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
@@ -72,7 +72,7 @@ final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDele
         currentRecordingURL = nil
     }
 
-    private func stopRecording(onFinished: @escaping (Data) -> Void) {
+    func stopRecording(onFinished: @escaping (Data) -> Void) {
         recTimer?.invalidate()
         recTimer = nil
         recorder?.stop()
