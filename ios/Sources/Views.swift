@@ -375,7 +375,7 @@ struct TgChatListRow: View {
     let room: ChatRoom
 
     private var lastMsg: ChatMessage? {
-        (mesh.messages[room.id] ?? []).last
+        (mesh.messagesByChat[room.id] ?? []).last
     }
 
     var body: some View {
@@ -420,11 +420,11 @@ struct ChatDetailView: View {
     let room: ChatRoom
     @State private var inputText = ""
     @State private var selectedPhotoItem: PhotosPickerItem?
-    @State private var selectedTTL: Int = 0
+    @State private var selectedTTL: TTLOption = .off
     @State private var showProfile = false
 
     private var currentMessages: [ChatMessage] {
-        mesh.messages[room.id] ?? []
+        mesh.messagesByChat[room.id] ?? []
     }
 
     var body: some View {
@@ -961,7 +961,6 @@ struct SettingsView: View {
                     // Card 5: Выход
                     if auth.isAuthenticated {
                         Button {
-                            mesh.onlineRelay.disconnect()
                             auth.logout()
                         } label: {
                             HStack(spacing: 14) {
