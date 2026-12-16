@@ -137,12 +137,12 @@ struct TgSettingsIcon: View {
 
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
                 .fill(color)
-                .frame(width: 29, height: 29)
+                .frame(width: 34, height: 34)
             Image(systemName: systemName)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.tgTextPrimaryDark)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.white)
         }
     }
 }
@@ -637,7 +637,7 @@ struct ChatDetailView: View {
                             }
                             .padding(.horizontal, 14)
                             .frame(height: 40)
-                            .tgGlassPill()
+                            .background(Color.tgGlassFill, in: Capsule())
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
                             TextField("РЎРѕРѕР±С‰РµРЅРёРµ", text: $inputText, axis: .vertical)

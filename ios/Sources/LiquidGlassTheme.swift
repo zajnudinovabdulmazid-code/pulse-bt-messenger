@@ -17,22 +17,22 @@ extension Color {
         light: UIColor(red: 0.000, green: 0.478, blue: 1.000, alpha: 1)
     )
 
-    // Adaptive Canvas & Elevated Cards
+    // Adaptive Canvas & Elevated Cards (Matches approved Figma Light Theme + OLED Dark)
     static let tgCanvasDark = dynamicColor(
         dark: .black,
-        light: UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1) // #F2F2F7
+        light: .white
     )
     static let tgSurface1Dark = dynamicColor(
         dark: UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1), // #1C1C1E
-        light: .white
+        light: UIColor(red: 0.940, green: 0.945, blue: 0.965, alpha: 1) // #F0F1F6
     )
     static let tgSurface2Dark = dynamicColor(
         dark: UIColor(red: 0.173, green: 0.173, blue: 0.180, alpha: 1), // #2C2C2E
-        light: UIColor(red: 0.922, green: 0.922, blue: 0.941, alpha: 1) // #EBEBF0
+        light: UIColor(red: 0.940, green: 0.945, blue: 0.965, alpha: 1) // #F0F1F6
     )
     static let tgGlassFill = dynamicColor(
         dark: UIColor(white: 0.16, alpha: 0.84),
-        light: UIColor(white: 1.0, alpha: 0.88)
+        light: UIColor(red: 0.940, green: 0.945, blue: 0.965, alpha: 0.95)
     )
     static let tgGlassStroke = dynamicColor(
         dark: UIColor(white: 1.0, alpha: 0.14),
@@ -61,7 +61,7 @@ extension Color {
     )
     static let tgBubbleIncoming = dynamicColor(
         dark: UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1), // #1C1C1E
-        light: .white
+        light: UIColor(red: 0.940, green: 0.945, blue: 0.965, alpha: 1) // #F0F1F6
     )
     static let tgBubbleIncomingText = dynamicColor(dark: .white, light: .black)
 }
