@@ -125,11 +125,7 @@ struct ChatsView: View {
                         Button { showCreateStory = true } label: {
                             VStack(spacing: 4) {
                                 ZStack(alignment: .bottomTrailing) {
-                                    Text(mesh.myAvatar)
-                                        .font(.system(size: 26))
-                                        .frame(width: 56, height: 56)
-                                        .background(Color.tgSurface2Dark)
-                                        .clipShape(Circle())
+                                    TgMonogramAvatar(name: mesh.myName, size: 56)
                                     Image(systemName: "plus.circle.fill")
                                         .font(.system(size: 19))
                                         .foregroundColor(.tgAccent)
@@ -142,11 +138,7 @@ struct ChatsView: View {
                         ForEach(mesh.stories) { story in
                             Button { viewingStory = story } label: {
                                 VStack(spacing: 4) {
-                                    Text(story.authorAvatar)
-                                        .font(.system(size: 24))
-                                        .frame(width: 52, height: 52)
-                                        .background(Color.tgSurface2Dark)
-                                        .clipShape(Circle())
+                                    TgMonogramAvatar(name: story.authorName, size: 52)
                                         .padding(2.5)
                                         .overlay(
                                             Circle().strokeBorder(
@@ -174,11 +166,7 @@ struct ChatsView: View {
                     } else {
                         ForEach(mesh.onlineRelay.searchResults) { user in
                             HStack(spacing: 12) {
-                                Text(user.avatar)
-                                    .font(.system(size: 24))
-                                    .frame(width: 48, height: 48)
-                                    .background(Color.tgSurface2Dark)
-                                    .clipShape(Circle())
+                                TgMonogramAvatar(name: user.display_name.isEmpty ? user.username : user.display_name, size: 48)
                                 VStack(alignment: .leading, spacing: 2) {
                                     HStack(spacing: 4) {
                                         Text(user.display_name.isEmpty ? user.username : user.display_name)
@@ -260,6 +248,36 @@ struct ChatsView: View {
     }
 }
 
+struct TgMonogramAvatar: View {
+    let name: String
+    var size: CGFloat = 54
+
+    private var initials: String {
+        let parts = name.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).split(separator: " ")
+        if parts.count >= 2 {
+            return String(parts[0].prefix(1) + parts[1].prefix(1)).uppercased()
+        }
+        return String(name.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).prefix(2)).uppercased()
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(
+                    LinearGradient(
+                        colors: [TgSenderColor.forSender(name).opacity(0.85), TgSenderColor.forSender(name)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            Text(initials.isEmpty ? "P" : initials)
+                .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+                .foregroundColor(.white)
+        }
+        .frame(width: size, height: size)
+    }
+}
+
 struct TgChatListRow: View {
     let avatar: String
     let name: String
@@ -269,11 +287,7 @@ struct TgChatListRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(avatar)
-                .font(.system(size: 26))
-                .frame(width: 54, height: 54)
-                .background(Color.tgSurface2Dark)
-                .clipShape(Circle())
+            TgMonogramAvatar(name: name, size: 54)
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
@@ -516,11 +530,7 @@ struct MessageBubble: View {
                 Spacer(minLength: 64)
             } else {
                 Button { onTapSender?() } label: {
-                    Text(mesh.nearbyPeers.first(where: { $0.id == msg.senderId })?.avatar ?? "💬")
-                        .font(.system(size: 16))
-                        .frame(width: 30, height: 30)
-                        .background(Color.tgSurface2Dark)
-                        .clipShape(Circle())
+                    TgMonogramAvatar(name: msg.senderName, size: 30)
                 }
             }
 
@@ -587,7 +597,7 @@ struct SettingsView: View {
                     if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
                         Image(uiImage: img).resizable().scaledToFill().frame(width: 64, height: 64).clipShape(Circle())
                     } else {
-                        Text(mesh.myAvatar).font(.system(size: 32)).frame(width: 64, height: 64).background(Color.tgSurface2Dark).clipShape(Circle())
+                        TgMonogramAvatar(name: mesh.myName, size: 64)
                     }
                     VStack(alignment: .leading, spacing: 3) {
                         Text(mesh.myName).font(.title3.bold()).foregroundColor(.tgTextPrimaryDark)
@@ -902,9 +912,12 @@ struct AuthView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 18) {
-                    Text("💠").font(.system(size: 64)).padding(.top, 28)
+                    Image(systemName: "waveform.path.ecg.rectangle.fill")
+                        .font(.system(size: 58))
+                        .foregroundStyle(LinearGradient(colors: [.tgBubbleOutgoingTop, .tgBubbleOutgoingBot], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .padding(.top, 28)
                     Text("Pulse").font(.tgLargeTitle).foregroundColor(.tgTextPrimaryDark)
-                    Text("Чистый Telegram UI • VPS + Bluetooth").font(.subheadline).foregroundColor(.tgTextSecondaryDark)
+                    Text("Чистый минимализм • Онлайн + VPS").font(.subheadline).foregroundColor(.tgTextSecondaryDark)
 
                     Picker("", selection: $isRegisterMode) {
                         Text("Регистрация").tag(true)
