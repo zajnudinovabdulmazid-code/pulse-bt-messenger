@@ -143,18 +143,30 @@ final class AuthManager: ObservableObject {
         }.resume()
     }
 
-    func syncProfile(displayName: String, bio: String, avatar: String) {
+    func syncProfile(username: String, displayName: String, bio: String, avatar: String, onTokenUpdated: ((String) -> Void)? = nil) {
         guard let tok = token else { return }
         var req = URLRequest(url: URL(string: "\(baseURL)/api/profile")!)
         req.httpMethod = "PUT"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(tok)", forHTTPHeaderField: "Authorization")
         req.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "username": username,
             "display_name": displayName,
             "bio": bio,
             "avatar": avatar
         ])
-        URLSession.shared.dataTask(with: req).resume()
+        URLSession.shared.dataTask(with: req) { [weak self] data, _, _ in
+            guard let data = data,
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            DispatchQueue.main.async {
+                if let err = json["error"] as? String {
+                    self?.statusMessage = err
+                } else if let newTok = json["token"] as? String {
+                    KeychainHelper.save(newTok, key: "pulse_jwt")
+                    onTokenUpdated?(newTok)
+                }
+            }
+        }.resume()
     }
 
     /// Zero-Knowledge encrypted backup: encrypts history on device with AES-256-GCM derived from user's password

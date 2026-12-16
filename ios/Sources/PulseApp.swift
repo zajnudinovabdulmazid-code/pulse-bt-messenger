@@ -19,9 +19,7 @@ struct PulseApp: App {
             .environmentObject(updater)
             .environmentObject(auth)
             .onAppear {
-                updater.startPolling(myUsernameProvider: { mesh.myUsername }) { id, text in
-                    mesh.deliverOfficialAnnouncement(id: id, text: text)
-                }
+                updater.checkSilently()
             }
         }
     }

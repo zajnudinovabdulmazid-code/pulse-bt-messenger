@@ -210,6 +210,17 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    // GET /api/users/search?q=... (global search across registered VPS users)
+    if (req.method === "GET" && url.pathname === "/api/users/search") {
+      const qStr = (url.searchParams.get("q") || "").trim().replace(/^@/, "").toLowerCase();
+      if (!qStr) return sendJson(res, 200, []);
+      const q = await pool.query(
+        "SELECT username, display_name, bio, avatar, verified FROM users WHERE username LIKE $1 OR lower(display_name) LIKE $1 ORDER BY verified DESC, username ASC LIMIT 20",
+        [`%${qStr}%`]
+      );
+      return sendJson(res, 200, q.rows);
+    }
+
     // GET /api/user/:username (public profile + E2E public key)
     if (req.method === "GET" && url.pathname.startsWith("/api/user/")) {
       const uname = url.pathname.replace("/api/user/", "").trim().toLowerCase();
@@ -225,11 +236,25 @@ const server = http.createServer(async (req, res) => {
     if (req.method === "PUT" && url.pathname === "/api/profile") {
       if (!session) return sendJson(res, 401, { error: "Unauthorized" });
       const body = await readJsonBody(req);
-      await pool.query(
-        "UPDATE users SET display_name = $1, bio = $2, avatar = $3 WHERE id = $4",
-        [String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
-      );
-      return sendJson(res, 200, { ok: true });
+      const newUsername = body.username ? String(body.username).trim().replace(/^@/, "").toLowerCase() : null;
+      try {
+        if (newUsername && /^[a-z0-9_]{4,24}$/.test(newUsername) && !["pulse", "pulse_official", "admin", "support"].includes(newUsername)) {
+          await pool.query(
+            "UPDATE users SET username = $1, display_name = $2, bio = $3, avatar = $4 WHERE id = $5",
+            [newUsername, String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
+          );
+          const newToken = signToken({ id: session.id, username: newUsername, email: session.email });
+          return sendJson(res, 200, { ok: true, token: newToken, username: newUsername });
+        } else {
+          await pool.query(
+            "UPDATE users SET display_name = $1, bio = $2, avatar = $3 WHERE id = $4",
+            [String(body.display_name || ""), String(body.bio || ""), String(body.avatar || "⚡️"), session.id]
+          );
+          return sendJson(res, 200, { ok: true });
+        }
+      } catch {
+        return sendJson(res, 409, { error: "Этот @юзернейм уже занят" });
+      }
     }
 
     if (req.method === "PUT" && url.pathname === "/api/backup") {
