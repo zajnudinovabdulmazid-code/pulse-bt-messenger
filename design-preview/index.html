@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Pulse Messenger — Интерактивный макет iOS 26 (8 экранов)</title>
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f0f1f6;
+    --glass: rgba(240, 241, 246, 0.94);
+    --tab-bg: rgba(255, 255, 255, 0.96);
+    --stroke: rgba(0, 0, 0, 0.08);
+    --ink: #000000;
+    --gray: #73737a;
+    --accent: #3390ec;
+    --out-bubble: #3390ec;
+    --in-bubble: #f0f1f6;
+    --red: #ff3b30;
+    --green: #34c759;
+    --purple: #af52de;
+    --page-bg: #e5e7eb;
+    --shadow: 0 18px 50px rgba(0, 0, 0, 0.14);
+  }
+  body.dark {
+    --bg: #000000;
+    --surface: #1c1c1e;
+    --glass: rgba(41, 41, 43, 0.86);
+    --tab-bg: rgba(34, 34, 36, 0.92);
+    --stroke: rgba(255, 255, 255, 0.14);
+    --ink: #ffffff;
+    --gray: #8e8e93;
+    --accent: #3390ec;
+    --out-bubble: #2b5278;
+    --in-bubble: #1c1c1e;
+    --page-bg: #0d0e11;
+    --shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", sans-serif; }
+  body { background: var(--page-bg); color: var(--ink); padding: 24px; transition: background 0.25s; }
+  .toolbar {
+    position: sticky; top: 12px; z-index: 100;
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+    max-width: 1400px; margin: 0 auto 28px;
+    background: var(--tab-bg); border: 1px solid var(--stroke); border-radius: 20px;
+    padding: 12px 20px; box-shadow: 0 6px 24px rgba(0,0,0,0.08); backdrop-filter: blur(16px);
+  }
+  .toolbar h1 { font-size: 16px; font-weight: 700; }
+  .toolbar .controls { display: flex; gap: 10px; align-items: center; }
+  .btn-toggle {
+    border: none; background: var(--accent); color: #fff; font-weight: 600; font-size: 13px;
+    padding: 8px 16px; border-radius: 12px; cursor: pointer;
+  }
+  .grid {
+    display: flex; flex-wrap: wrap; gap: 32px; justify-content: center; max-width: 1750px; margin: 0 auto;
+  }
+  .phone-wrap { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .phone-label { font-size: 13px; font-weight: 600; color: var(--gray); }
+  .phone {
+    width: 393px; height: 852px; border-radius: 44px; background: var(--bg);
+    overflow: hidden; display: flex; flex-direction: column; position: relative;
+    box-shadow: var(--shadow); border: 1px solid var(--stroke); transition: background 0.25s;
+  }
+  .status-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 14px 28px 8px; font-size: 14px; font-weight: 600; color: var(--ink);
+  }
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 14px 10px;
+  }
+  .pill {
+    height: 36px; padding: 0 14px; border-radius: 18px; background: var(--glass);
+    border: 0.8px solid var(--stroke); color: var(--ink); font-size: 15px; font-weight: 500;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .circle {
+    width: 40px; height: 40px; border-radius: 20px; background: var(--glass);
+    border: 0.8px solid var(--stroke); color: var(--ink);
+    display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+  }
+  .circle.sm { width: 36px; height: 36px; border-radius: 18px; }
+  .circle.blue { background: var(--accent); border: none; color: #fff; }
+  .circle.red-ic { color: var(--red); }
+  .avatar {
+    border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    color: #fff; font-weight: 600; flex-shrink: 0;
+  }
+  .search-bar {
+    margin: 0 14px 10px; height: 36px; border-radius: 18px; background: var(--surface);
+    display: flex; align-items: center; gap: 8px; padding: 0 14px; color: var(--gray); font-size: 15px;
+  }
+  .chat-list { flex: 1; overflow-y: auto; }
+  .chat-row { display: flex; align-items: center; gap: 12px; padding: 9px 14px 9px 12px; }
+  .chat-mid { flex: 1; min-width: 0; }
+  .chat-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 3px; }
+  .chat-name { font-size: 16px; font-weight: 600; color: var(--ink); }
+  .chat-time { font-size: 13px; color: var(--gray); }
+  .chat-bot { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .chat-msg { font-size: 14px; color: var(--gray); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px;
+    background: var(--accent); color: #fff; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .divider { height: 0.5px; background: var(--stroke); margin-left: 84px; }
+  .tab-wrap { padding: 8px 20px 22px; }
+  .tab-bar {
+    height: 60px; border-radius: 30px; background: var(--tab-bg);
+    border: 0.8px solid var(--stroke); box-shadow: 0 4px 18px rgba(0,0,0,0.08);
+    display: flex; align-items: center; justify-content: space-around; padding: 0 24px;
+  }
+  .tab-item {
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+    background: transparent; border: none; color: var(--gray); font-size: 11px; font-weight: 500;
+  }
+  .tab-item.active { color: var(--accent); }
+  .title-pill {
+    padding: 5px 22px; border-radius: 20px; background: var(--glass);
+    border: 0.8px solid var(--stroke); text-align: center;
+  }
+  .title-pill .t1 { font-size: 15px; font-weight: 600; color: var(--ink); }
+  .title-pill .t2 { font-size: 11px; color: var(--gray); }
+  .title-pill .t2.online { color: var(--accent); }
+  .msgs { flex: 1; padding: 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+  .b-row { display: flex; }
+  .b-row.me { justify-content: flex-end; }
+  .bubble {
+    max-width: 80%; padding: 8px 12px; border-radius: 18px; font-size: 15px;
+    display: inline-flex; align-items: flex-end; gap: 8px;
+  }
+  .bubble.in { background: var(--in-bubble); color: var(--ink); border-bottom-left-radius: 5px; }
+  .bubble.out { background: var(--out-bubble); color: #fff; border-bottom-right-radius: 5px; }
+  .bubble .tm { font-size: 11px; opacity: 0.68; white-space: nowrap; }
+  .compose { display: flex; align-items: center; gap: 8px; padding: 8px 10px 24px; }
+  .input-pill {
+    flex: 1; height: 40px; border-radius: 20px; background: var(--glass);
+    border: 0.8px solid var(--stroke); display: flex; align-items: center; padding: 0 16px;
+    color: var(--gray); font-size: 15px;
+  }
+  .rec-pill {
+    flex: 1; height: 42px; border-radius: 21px; background: var(--surface);
+    display: flex; align-items: center; justify-content: space-between; padding: 0 14px;
+  }
+  .rec-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); animation: pulse 1.1s infinite; }
+  @keyframes pulse { 0%,100% { transform: scale(0.85); opacity: 0.7; } 50% { transform: scale(1.3); opacity: 1; } }
+  .lock-row { display: flex; justify-content: flex-end; padding: 0 14px 8px; }
+  .lock-pill {
+    width: 40px; height: 68px; border-radius: 20px; background: var(--surface);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--ink);
+  }
+  .mic-wave {
+    width: 56px; height: 56px; border-radius: 28px; background: rgba(51, 144, 236, 0.25);
+    display: flex; align-items: center; justify-content: center;
+  }
+  /* Profile */
+  .prof-head { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0 16px; }
+  .prof-name { font-size: 26px; font-weight: 700; color: var(--ink); }
+  .prof-sub { font-size: 14px; color: var(--gray); }
+  .act-row { display: flex; gap: 8px; padding: 0 16px 16px; }
+  .act-btn {
+    flex: 1; height: 64px; border-radius: 14px; background: var(--surface);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px;
+    color: var(--accent); font-size: 11px; font-weight: 500;
+  }
+  .card26 {
+    margin: 0 16px 14px; border-radius: 26px; background: var(--surface); padding: 14px 18px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  /* Settings squircle 34x34 r=10 */
+  .set-row { display: flex; align-items: center; gap: 14px; font-size: 16px; color: var(--ink); }
+  .set-sq {
+    width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center;
+    color: #fff; flex-shrink: 0;
+  }
+  /* Auth & OTP */
+  .auth-body { padding: 36px 24px; display: flex; flex-direction: column; align-items: center; gap: 14px; flex: 1; }
+  .field {
+    width: 100%; height: 48px; border-radius: 14px; background: var(--surface);
+    display: flex; align-items: center; padding: 0 14px; color: var(--gray); font-size: 15px;
+  }
+  .cta {
+    width: 100%; height: 50px; border-radius: 14px; background: var(--accent); color: #fff;
+    font-size: 16px; font-weight: 600; display: flex; align-items: center; justify-content: center;
+  }
+  .otp-row { display: flex; gap: 8px; margin: 12px 0; }
+  .otp-box {
+    width: 48px; height: 56px; border-radius: 14px; background: var(--surface);
+    display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; color: var(--ink);
+  }
+  .otp-box.focus { border: 2px solid var(--accent); }
+</style>
+</head>
+<body class="dark">
+
+<div class="toolbar">
+  <h1>Pulse Messenger — Интерактивный макет iOS 26 (8 экранов)</h1>
+  <div class="controls">
+    <button class="btn-toggle" onclick="document.body.classList.toggle('dark')">Переключить Светлая / Тёмная</button>
+  </div>
+</div>
+
+<div class="grid">
+
+  <!-- 1. CHATS -->
+  <div class="phone-wrap">
+    <div class="phone-label">1. Чаты (Chats)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="pill">Изм.</div>
+        <div style="font-size:17px;font-weight:600">Чаты</div>
+        <div style="display:flex;gap:8px">
+          <div class="circle sm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20L16.2 16.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+          <div class="circle sm blue"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M18.5 2.5a2.12 2.12 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+      </div>
+      <div class="search-bar">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="M20 20L16.2 16.2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <span>Поиск по @username</span>
+      </div>
+      <div class="chat-list">
+        <div class="chat-row">
+          <div class="avatar" style="width:60px;height:60px;background:#3390ec;font-size:22px">ПД</div>
+          <div class="chat-mid">
+            <div class="chat-top"><span class="chat-name">Павел Дуров</span><span class="chat-time">10:05</span></div>
+            <div class="chat-bot"><span class="chat-msg">AI lets you build an app in minutes.</span><span class="badge">3</span></div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="chat-row">
+          <div class="avatar" style="width:60px;height:60px;background:#af52de;font-size:22px">ЛК</div>
+          <div class="chat-mid">
+            <div class="chat-top"><span class="chat-name">лорkес</span><span class="chat-time">09:42</span></div>
+            <div class="chat-bot"><span class="chat-msg">Привет! Как дела с новым Pulse?</span><span class="badge">1</span></div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="chat-row">
+          <div class="avatar" style="width:60px;height:60px;background:#34c759;font-size:22px">ИБ</div>
+          <div class="chat-mid">
+            <div class="chat-top"><span class="chat-name">Ибрагим</span><span class="chat-time">вчера</span></div>
+            <div class="chat-bot"><span class="chat-msg">Скинь новую версию .ipa</span></div>
+          </div>
+        </div>
+        <div class="divider"></div>
+        <div class="chat-row">
+          <div class="avatar" style="width:60px;height:60px;background:#5ab0fa;font-size:22px">ИЗ</div>
+          <div class="chat-mid">
+            <div class="chat-top"><span class="chat-name">Избранное</span><span class="chat-time">10:00</span></div>
+            <div class="chat-bot"><span class="chat-msg">Pulse-unsigned.ipa</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="tab-wrap">
+        <div class="tab-bar">
+          <div class="tab-item active"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" stroke="currentColor" stroke-width="2"/></svg><span>Чаты</span></div>
+          <div class="tab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="currentColor" stroke-width="1.8"/></svg><span>Настройки</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 2. CHAT DETAIL -->
+  <div class="phone-wrap">
+    <div class="phone-label">2. Чат (Chat Detail)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+        <div class="title-pill"><div class="t1">лорkес</div><div class="t2">был(а) сегодня в 09:29</div></div>
+        <div class="avatar" style="width:40px;height:40px;background:#af52de;font-size:15px">ЛК</div>
+      </div>
+      <div class="msgs">
+        <div class="b-row"><div class="bubble in"><span>Привет! Ты уже обновил Pulse?</span><span class="tm">10:02</span></div></div>
+        <div class="b-row me"><div class="bubble out"><span>Да, дизайн доводим до идеала!</span><span class="tm">10:03 ✓✓</span></div></div>
+        <div class="b-row"><div class="bubble in"><span>О, круто, выглядит как iOS 26!</span><span class="tm">10:04</span></div></div>
+      </div>
+      <div class="compose">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+        <div class="input-pill">Сообщение</div>
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="9" y="2" width="6" height="12" rx="3" stroke="currentColor" stroke-width="2"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 3. PROFILE -->
+  <div class="phone-wrap">
+    <div class="phone-label">3. Профиль (Profile)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="prof-head">
+        <div class="avatar" style="width:104px;height:104px;background:#af52de;font-size:38px">ЛК</div>
+        <div class="prof-name">лорkес</div>
+        <div class="prof-sub">был(а) сегодня в 09:29</div>
+      </div>
+      <div class="act-row">
+        <div class="act-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6A19.79 19.79 0 0 1 2.12 4.18 2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" stroke="currentColor" stroke-width="1.9"/></svg><span>звонок</span></div>
+        <div class="act-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="2" y="6" width="14" height="12" rx="2.5" stroke="currentColor" stroke-width="1.9"/><path d="M16 10l6-3v10l-6-3v-4z" stroke="currentColor" stroke-width="1.9"/></svg><span>видео</span></div>
+        <div class="act-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9M13.73 21a2 2 0 0 1-3.46 0" stroke="currentColor" stroke-width="1.9"/></svg><span>звук</span></div>
+        <div class="act-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.9"/><path d="M20 20L16.2 16.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><span>поиск</span></div>
+        <div class="act-btn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg><span>ещё</span></div>
+      </div>
+      <div class="card26">
+        <div><div style="font-size:13px;color:var(--gray)">имя пользователя</div><div style="font-size:16px;color:var(--accent)">@lorkes</div></div>
+        <div style="font-size:16px;color:var(--accent)">Написать сообщение</div>
+        <div style="font-size:16px;color:var(--red)">Заблокировать</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 4. SETTINGS (34x34 r=10 squircle icons) -->
+  <div class="phone-wrap">
+    <div class="phone-label">4. Настройки (Settings)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/><rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/><rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/><path d="M14 14h3v3h-3zM18 18h3v3h-3z" fill="currentColor"/></svg></div>
+        <div class="pill">Изм.</div>
+      </div>
+      <div class="prof-head" style="padding-top:0">
+        <div class="avatar" style="width:96px;height:96px;background:#3390ec;font-size:34px">АЗ</div>
+        <div class="prof-name" style="font-size:24px">Абдулмажид</div>
+        <div class="prof-sub">@pulse_creator • mail@yandex.ru</div>
+      </div>
+      <div style="flex:1">
+        <div class="card26">
+          <div class="set-row"><div class="set-sq" style="background:#ff3b30"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="4" stroke="#fff" stroke-width="2.1"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7" stroke="#fff" stroke-width="2.1" stroke-linecap="round"/></svg></div><span>Мой профиль</span></div>
+        </div>
+        <div class="card26">
+          <div class="set-row"><div class="set-sq" style="background:#34c759"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z" stroke="#fff" stroke-width="2"/></svg></div><span>Облачный бэкап</span></div>
+        </div>
+        <div class="card26">
+          <div class="set-row" style="color:var(--red)"><div class="set-sq" style="background:#ff3b30"><svg width="19" height="19" viewBox="0 0 24 24" fill="none"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></div><span>Выйти из аккаунта</span></div>
+        </div>
+      </div>
+      <div class="tab-wrap">
+        <div class="tab-bar">
+          <div class="tab-item"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" stroke="currentColor" stroke-width="2"/></svg><span>Чаты</span></div>
+          <div class="tab-item active"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="3" stroke="currentColor" stroke-width="2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" stroke="currentColor" stroke-width="1.8"/></svg><span>Настройки</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 5. VOICE HOLD + LOCK -->
+  <div class="phone-wrap">
+    <div class="phone-label">5. Голосовое — Удержание + Замочек</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+        <div class="title-pill"><div class="t1">лорkес</div><div class="t2 online">в сети</div></div>
+        <div class="avatar" style="width:40px;height:40px;background:#af52de;font-size:15px">ЛК</div>
+      </div>
+      <div class="msgs">
+        <div class="b-row"><div class="bubble in"><span>Запиши голосовое!</span><span class="tm">10:04</span></div></div>
+      </div>
+      <div class="lock-row">
+        <div class="lock-pill">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="2"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M18 15l-6-6-6 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <div class="compose">
+        <div class="rec-pill">
+          <div style="display:flex;align-items:center;gap:8px"><div class="rec-dot"></div><span style="font-weight:600;font-variant-numeric:tabular-nums">0:04</span></div>
+          <span style="font-size:13px;color:var(--gray)">‹ Влево — отмена</span>
+        </div>
+        <div class="mic-wave">
+          <div class="circle blue" style="width:44px;height:44px;border-radius:22px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><rect x="9" y="2" width="6" height="12" rx="3" stroke="#fff" stroke-width="2"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. VOICE LOCKED -->
+  <div class="phone-wrap">
+    <div class="phone-label">6. Голосовое — Зафиксировано</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+        <div class="title-pill"><div class="t1">лорkес</div><div class="t2 online">в сети</div></div>
+        <div class="avatar" style="width:40px;height:40px;background:#af52de;font-size:15px">ЛК</div>
+      </div>
+      <div class="msgs">
+        <div class="b-row"><div class="bubble in"><span>Запиши голосовое!</span><span class="tm">10:04</span></div></div>
+      </div>
+      <div class="lock-row">
+        <div class="lock-pill" style="color:var(--accent)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none"><rect x="5" y="11" width="14" height="10" rx="2" stroke="currentColor" stroke-width="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4" stroke="currentColor" stroke-width="2"/></svg>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </div>
+      </div>
+      <div class="compose">
+        <div class="circle red-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+        <div class="rec-pill">
+          <div style="display:flex;align-items:center;gap:8px"><div class="rec-dot"></div><span style="font-weight:600;font-variant-numeric:tabular-nums">0:12</span></div>
+          <div style="display:flex;align-items:center;gap:4px;color:var(--gray);font-size:12px;font-weight:500">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M6 9l6 6 6-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>Вниз — разфиксировать</span>
+          </div>
+        </div>
+        <div class="circle blue"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M12 19V5M5 12l7-7 7 7" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 7. AUTH (NO EMAIL CODE FIELD) -->
+  <div class="phone-wrap">
+    <div class="phone-label">7. Регистрация (без поля кода)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="auth-body">
+        <div class="avatar" style="width:74px;height:74px;background:#3390ec;margin-top:24px">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none"><path d="M2 12h4l2.5-7 4 14 2.5-7H22" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div style="font-size:23px;font-weight:700;margin-bottom:8px">Регистрация в Pulse</div>
+        <div class="field">Email</div>
+        <div class="field">Пароль (мин. 6 символов)</div>
+        <div class="field">@username</div>
+        <div class="field">Имя</div>
+        <div class="cta" style="margin-top:8px">Продолжить</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 8. VERIFY 6-DIGIT CODE (SEPARATE SCREEN) -->
+  <div class="phone-wrap">
+    <div class="phone-label">8. Ввод кода с почты (отдельное окно)</div>
+    <div class="phone">
+      <div class="status-bar"><span>10:05</span><span>5G 100%</span></div>
+      <div class="header">
+        <div class="circle"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M15 18L9 12L15 6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></div>
+      </div>
+      <div class="auth-body" style="padding-top:24px">
+        <div class="avatar" style="width:76px;height:76px;background:#3390ec">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none"><rect x="3" y="5" width="18" height="14" rx="2.5" stroke="#fff" stroke-width="2"/><path d="M3 7l9 6 9-6" stroke="#fff" stroke-width="2" stroke-linecap="round"/></svg>
+        </div>
+        <div style="font-size:24px;font-weight:700">Введите код</div>
+        <div style="font-size:15px;color:var(--gray);text-align:center;line-height:1.4">Мы отправили 6-значный код<br/>на вашу почту mail@yandex.ru</div>
+        <div class="otp-row">
+          <div class="otp-box">4</div>
+          <div class="otp-box">8</div>
+          <div class="otp-box focus">2</div>
+          <div class="otp-box"></div>
+          <div class="otp-box"></div>
+          <div class="otp-box"></div>
+        </div>
+        <div style="font-size:13px;font-weight:600;color:var(--accent)">Отправить код повторно через 0:59</div>
+        <div class="cta" style="margin-top:8px">Подтвердить</div>
+      </div>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

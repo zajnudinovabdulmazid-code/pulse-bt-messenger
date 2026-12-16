@@ -17,9 +17,9 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>4.4.0</string>
+    <string>4.5.0</string>
     <key>CFBundleVersion</key>
-    <string>46</string>
+    <string>47</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
     <key>UIApplicationSceneManifest</key>
@@ -29,8 +29,6 @@
     </dict>
     <key>UILaunchScreen</key>
     <dict/>
-    <key>UIUserInterfaceStyle</key>
-    <string>Dark</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Pulse использует Bluetooth для поиска устройств рядом и офлайн-переписки.</string>
     <key>NSBluetoothPeripheralUsageDescription</key>
