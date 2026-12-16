@@ -3,6 +3,8 @@ package com.pulsebt.android
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import okhttp3.*
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
@@ -101,7 +103,7 @@ class OnlineRelayManager {
         val clean = toUsername.trim().removePrefix("@").lowercase()
         if (currentToken.isNotBlank()) {
             val bodyJson = JSONObject().put("id", id).put("to", clean).put("payload", payload).toString()
-            val reqBody = RequestBody.create(MediaType.parse("application/json"), bodyJson)
+            val reqBody = bodyJson.toRequestBody("application/json; charset=utf-8".toMediaType())
             val req = Request.Builder()
                 .url("$httpBase/api/messages/send")
                 .header("Authorization", "Bearer $currentToken")
