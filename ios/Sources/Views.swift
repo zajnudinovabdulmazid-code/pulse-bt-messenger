@@ -422,9 +422,21 @@ struct ChatDetailView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var selectedTTL: TTLOption = .off
     @State private var showProfile = false
+    @State private var peerProfile: RemoteUserProfile?
+    @State private var showChatSearch = false
+    @State private var chatSearchQuery = ""
+
+    private var peerUsername: String {
+        room.title.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+    }
 
     private var currentMessages: [ChatMessage] {
-        mesh.messagesByChat[room.id] ?? []
+        let all = mesh.messagesByChat[room.id] ?? []
+        let q = chatSearchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        if showChatSearch && !q.isEmpty {
+            return all.filter { $0.text.localizedCaseInsensitiveContains(q) }
+        }
+        return all
     }
 
     var body: some View {
@@ -446,13 +458,13 @@ struct ChatDetailView: View {
 
                     Button { showProfile = true } label: {
                         VStack(spacing: 1) {
-                            Text(room.title)
+                            Text(peerProfile?.display_name ?? room.title)
                                 .font(.system(size: 16, weight: .semibold))
                                 .foregroundColor(.white)
                                 .lineLimit(1)
-                            Text(mesh.onlineRelay.isConnected ? "в сети" : "обновление...")
+                            Text(peerProfile?.statusText ?? "был(а) недавно")
                                 .font(.system(size: 12))
-                                .foregroundColor(mesh.onlineRelay.isConnected ? .tgAccentLight : .tgTextSecondaryDark)
+                                .foregroundColor((peerProfile?.isOnlineNow == true) ? .tgAccentLight : .tgTextSecondaryDark)
                         }
                         .padding(.horizontal, 20)
                         .frame(height: 40)
@@ -469,6 +481,26 @@ struct ChatDetailView: View {
                 .padding(.horizontal, 12)
                 .padding(.top, 6)
                 .padding(.bottom, 8)
+
+                if showChatSearch {
+                    HStack(spacing: 8) {
+                        Image(systemName: "magnifyingglass").foregroundColor(.tgTextSecondaryDark)
+                        TextField("Искать в чате", text: $chatSearchQuery)
+                            .foregroundColor(.white)
+                            .autocorrectionDisabled()
+                        Button {
+                            chatSearchQuery = ""
+                            showChatSearch = false
+                        } label: {
+                            Image(systemName: "xmark.circle.fill").foregroundColor(.tgTextSecondaryDark)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .frame(height: 36)
+                    .tgGlassPill()
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                }
 
                 // Messages List
                 ScrollViewReader { proxy in
@@ -593,13 +625,26 @@ struct ChatDetailView: View {
         }
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
+        .onAppear {
+            mesh.onlineRelay.fetchUserProfile(username: peerUsername) { prof in
+                self.peerProfile = prof
+            }
+        }
         .sheet(isPresented: $showProfile) {
             TelegramProfileView(
-                name: room.title,
-                username: room.title.trimmingCharacters(in: CharacterSet(charactersIn: "@")),
-                bio: "Пользователь Pulse",
-                isVerified: room.title.lowercased().contains("pulse_creator"),
-                onMessage: { showProfile = false }
+                name: peerProfile?.display_name ?? room.title,
+                username: peerUsername,
+                bio: peerProfile?.bio ?? "",
+                isVerified: peerProfile?.verified == true || peerUsername == "pulse_creator",
+                onMessage: { showProfile = false },
+                onSearch: {
+                    showProfile = false
+                    showChatSearch = true
+                },
+                onClearHistory: {
+                    mesh.messagesByChat[room.id] = []
+                    showProfile = false
+                }
             )
         }
     }
@@ -664,13 +709,24 @@ struct TgBubbleRow: View {
 // MARK: - 3. Telegram iOS 26 Profile Screen (matches photo_6)
 
 struct TelegramProfileView: View {
+    @EnvironmentObject var mesh: MeshManager
     @Environment(\.dismiss) var dismiss
     let name: String
     let username: String
     let bio: String
     let isVerified: Bool
     var onMessage: () -> Void
+    var onSearch: (() -> Void)? = nil
+    var onClearHistory: (() -> Void)? = nil
+
     @State private var copied = false
+    @State private var liveProfile: RemoteUserProfile?
+    @State private var isMuted = false
+    @State private var isBlocked = false
+    @State private var alertMessage: String?
+
+    private var muteKey: String { "pulse_mute_\(username.lowercased())" }
+    private var blockKey: String { "pulse_block_\(username.lowercased())" }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -678,31 +734,81 @@ struct TelegramProfileView: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    // Centered 104pt Avatar + Name + Status
+                    // Centered 104pt Avatar + Name + Real Online / Last Seen Status
                     VStack(spacing: 8) {
-                        TgMonogramAvatar(name: name, size: 104)
+                        TgMonogramAvatar(name: liveProfile?.display_name ?? name, size: 104)
                         HStack(spacing: 5) {
-                            Text(name)
+                            Text(liveProfile?.display_name ?? name)
                                 .font(.system(size: 26, weight: .bold))
                                 .foregroundColor(.white)
-                            if isVerified {
+                            if isVerified || liveProfile?.verified == true {
                                 Image(systemName: "checkmark.seal.fill")
                                     .foregroundColor(.tgAccent)
                             }
                         }
-                        Text("в сети")
+                        Text(liveProfile?.statusText ?? "был(а) недавно")
                             .font(.system(size: 14))
-                            .foregroundColor(.tgTextSecondaryDark)
+                            .foregroundColor((liveProfile?.isOnlineNow == true) ? .tgAccentLight : .tgTextSecondaryDark)
                     }
                     .padding(.top, 52)
 
-                    // 5 Telegram iOS 26 Action Buttons (звонок, видео, звук, поиск, ещё — matches photo_6)
+                    // 5 Working Telegram iOS 26 Action Buttons (звонок, видео, звук, поиск, ещё)
                     HStack(spacing: 8) {
-                        tgProfileBtn(asset: "TgProfileCall", title: "звонок", action: {})
-                        tgProfileBtn(system: "video.fill", title: "видео", action: {})
-                        tgProfileBtn(asset: "TgProfileMute", title: "звук", action: {})
-                        tgProfileBtn(asset: "TgProfileSearch", title: "поиск", action: {})
-                        tgProfileBtn(asset: "TgProfileMore", title: "ещё", action: {})
+                        tgProfileBtn(asset: "TgProfileCall", title: "звонок") {
+                            alertMessage = "Аудиозвонки (WebRTC) появятся в следующем обновлении Pulse."
+                        }
+                        tgProfileBtn(system: "video.fill", title: "видео") {
+                            alertMessage = "Видеозвонки (WebRTC) появятся в следующем обновлении Pulse."
+                        }
+                        tgProfileBtn(
+                            asset: isMuted ? nil : "TgProfileMute",
+                            system: isMuted ? "bell.slash.fill" : nil,
+                            title: isMuted ? "выкл." : "звук"
+                        ) {
+                            isMuted.toggle()
+                            UserDefaults.standard.set(isMuted, forKey: muteKey)
+                        }
+                        tgProfileBtn(asset: "TgProfileSearch", title: "поиск") {
+                            if let onSearch = onSearch {
+                                onSearch()
+                            } else {
+                                onMessage()
+                            }
+                        }
+                        Menu {
+                            Button {
+                                UIPasteboard.general.string = "@\(username)"
+                                copied = true
+                            } label: {
+                                Label("Скопировать @\(username)", systemImage: "doc.on.doc")
+                            }
+                            if let onClearHistory = onClearHistory {
+                                Button(role: .destructive) {
+                                    onClearHistory()
+                                } label: {
+                                    Label("Удалить переписку", systemImage: "trash")
+                                }
+                            }
+                            Button(role: isBlocked ? nil : .destructive) {
+                                isBlocked.toggle()
+                                UserDefaults.standard.set(isBlocked, forKey: blockKey)
+                            } label: {
+                                Label(isBlocked ? "Разблокировать" : "Заблокировать", systemImage: isBlocked ? "hand.raised.slash" : "hand.raised")
+                            }
+                        } label: {
+                            VStack(spacing: 5) {
+                                Image("TgProfileMore")
+                                    .renderingMode(.template)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 22, height: 22)
+                                Text("ещё").font(.system(size: 11))
+                            }
+                            .foregroundColor(.tgAccentLight)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 60)
+                            .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        }
                     }
                     .padding(.horizontal, 16)
 
@@ -728,12 +834,13 @@ struct TelegramProfileView: View {
                             Divider().background(Color.tgDividerDark).padding(.leading, 18)
                         }
 
-                        if !bio.isEmpty {
+                        let shownBio = (liveProfile?.bio.isEmpty == false) ? (liveProfile?.bio ?? bio) : bio
+                        if !shownBio.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
                                 Text("о себе")
                                     .font(.system(size: 13))
                                     .foregroundColor(.tgTextSecondaryDark)
-                                Text(bio)
+                                Text(shownBio)
                                     .font(.system(size: 16))
                                     .foregroundColor(.white)
                             }
@@ -747,6 +854,20 @@ struct TelegramProfileView: View {
                             Text("Написать сообщение")
                                 .font(.system(size: 16))
                                 .foregroundColor(.tgAccentLight)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 14)
+                        }
+
+                        Divider().background(Color.tgDividerDark).padding(.leading, 18)
+
+                        Button {
+                            isBlocked.toggle()
+                            UserDefaults.standard.set(isBlocked, forKey: blockKey)
+                        } label: {
+                            Text(isBlocked ? "Разблокировать" : "Заблокировать")
+                                .font(.system(size: 16))
+                                .foregroundColor(isBlocked ? .tgAccentLight : .tgDestructive)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 14)
@@ -767,6 +888,21 @@ struct TelegramProfileView: View {
             }
             .padding(.leading, 16)
             .padding(.top, 14)
+        }
+        .onAppear {
+            isMuted = UserDefaults.standard.bool(forKey: muteKey)
+            isBlocked = UserDefaults.standard.bool(forKey: blockKey)
+            mesh.onlineRelay.fetchUserProfile(username: username) { prof in
+                self.liveProfile = prof
+            }
+        }
+        .alert("Pulse", isPresented: Binding(
+            get: { alertMessage != nil },
+            set: { if !$0 { alertMessage = nil } }
+        )) {
+            Button("ОК", role: .cancel) {}
+        } message: {
+            Text(alertMessage ?? "")
         }
     }
 

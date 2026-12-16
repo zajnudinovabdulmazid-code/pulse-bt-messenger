@@ -7,6 +7,29 @@ struct RemoteUserProfile: Identifiable, Hashable, Codable {
     let bio: String
     let avatar: String
     let verified: Bool
+    let is_online: Bool?
+    let last_seen: Int64?
+
+    var isOnlineNow: Bool { is_online == true }
+
+    var statusText: String {
+        if is_online == true { return "в сети" }
+        if let ts = last_seen, ts > 0 {
+            let date = Date(timeIntervalSince1970: Double(ts) / 1000.0)
+            let diff = Date().timeIntervalSince(date)
+            if diff < 60 { return "был(а) только что" }
+            let fmt = DateFormatter()
+            fmt.locale = Locale(identifier: "ru_RU")
+            if Calendar.current.isDateInToday(date) {
+                fmt.dateFormat = "HH:mm"
+                return "был(а) сегодня в \(fmt.string(from: date))"
+            } else {
+                fmt.dateFormat = "d MMM в HH:mm"
+                return "был(а) \(fmt.string(from: date))"
+            }
+        }
+        return "был(а) недавно"
+    }
 }
 
 final class OnlineRelayManager: ObservableObject {
@@ -107,5 +130,23 @@ final class OnlineRelayManager: ObservableObject {
                 }
             }
         }
+    }
+
+    func fetchUserProfile(username: String, completion: @escaping (RemoteUserProfile?) -> Void) {
+        let clean = username.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
+        guard !clean.isEmpty,
+              let encoded = clean.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: "\(httpBase)/api/user/\(encoded)") else {
+            completion(nil)
+            return
+        }
+        URLSession.shared.dataTask(with: url) { data, _, _ in
+            guard let data = data,
+                  let profile = try? JSONDecoder().decode(RemoteUserProfile.self, from: data) else {
+                DispatchQueue.main.async { completion(nil) }
+                return
+            }
+            DispatchQueue.main.async { completion(profile) }
+        }.resume()
     }
 }

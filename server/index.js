@@ -88,8 +88,10 @@ async function initDB() {
       bio TEXT DEFAULT '',
       avatar TEXT DEFAULT '⚡️',
       verified BOOLEAN DEFAULT FALSE,
+      last_seen BIGINT DEFAULT 0,
       created_at TIMESTAMPTZ DEFAULT NOW()
     );
+    ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen BIGINT DEFAULT 0;
     CREATE TABLE IF NOT EXISTS backups (
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       encrypted_blob TEXT NOT NULL,
@@ -215,18 +217,28 @@ const server = http.createServer(async (req, res) => {
       const qStr = (url.searchParams.get("q") || "").trim().replace(/^@/, "").toLowerCase();
       if (!qStr) return sendJson(res, 200, []);
       const q = await pool.query(
-        "SELECT username, display_name, bio, avatar, verified FROM users WHERE username LIKE $1 OR lower(display_name) LIKE $1 ORDER BY verified DESC, username ASC LIMIT 20",
+        "SELECT username, display_name, bio, avatar, verified, last_seen FROM users WHERE username LIKE $1 OR lower(display_name) LIKE $1 ORDER BY verified DESC, username ASC LIMIT 20",
         [`%${qStr}%`]
       );
-      return sendJson(res, 200, q.rows);
+      const rows = q.rows.map((u) => ({
+        ...u,
+        is_online: clients.has(u.username),
+        last_seen: Number(u.last_seen || 0)
+      }));
+      return sendJson(res, 200, rows);
     }
 
-    // GET /api/user/:username (public profile + E2E public key)
+    // GET /api/user/:username (public profile + E2E public key + real online/last_seen)
     if (req.method === "GET" && url.pathname.startsWith("/api/user/")) {
       const uname = url.pathname.replace("/api/user/", "").trim().toLowerCase();
-      const q = await pool.query("SELECT username, display_name, bio, avatar, verified, public_key FROM users WHERE username = $1", [uname]);
+      const q = await pool.query("SELECT username, display_name, bio, avatar, verified, public_key, last_seen FROM users WHERE username = $1", [uname]);
       if (q.rows.length === 0) return sendJson(res, 404, { error: "Not found" });
-      return sendJson(res, 200, q.rows[0]);
+      const u = q.rows[0];
+      return sendJson(res, 200, {
+        ...u,
+        is_online: clients.has(u.username),
+        last_seen: Number(u.last_seen || 0)
+      });
     }
 
     // Authenticated endpoints
@@ -336,7 +348,10 @@ wss.on("connection", (ws) => {
   });
 
   ws.on("close", () => {
-    if (myUser && clients.get(myUser) === ws) clients.delete(myUser);
+    if (myUser && clients.get(myUser) === ws) {
+      clients.delete(myUser);
+      pool.query("UPDATE users SET last_seen = $1 WHERE username = $2", [Date.now(), myUser]).catch(() => {});
+    }
   });
 });
 
