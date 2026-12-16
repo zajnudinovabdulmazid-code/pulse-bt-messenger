@@ -1096,10 +1096,9 @@ struct AuthView: View {
                         Circle()
                             .fill(LinearGradient(colors: [.tgAccentLight, .tgAccent], startPoint: .top, endPoint: .bottom))
                             .frame(width: 72, height: 72)
-                        Image(systemName: "paperplane.fill")
-                            .font(.system(size: 32))
+                        Image(systemName: "waveform.path.ecg")
+                            .font(.system(size: 32, weight: .semibold))
                             .foregroundColor(.white)
-                            .offset(x: -2, y: 1)
                     }
 
                     Text(isRegisterMode ? "Регистрация в Pulse" : "Вход в Pulse")
