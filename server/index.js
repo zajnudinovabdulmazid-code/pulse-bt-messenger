@@ -138,6 +138,10 @@ const server = http.createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const email = String(body.email || "").trim().toLowerCase();
       if (!email.includes("@")) return sendJson(res, 400, { error: "Некорректный email" });
+      const existingEmail = await pool.query("SELECT id FROM users WHERE email = $1", [email]);
+      if (existingEmail.rows.length > 0) {
+        return sendJson(res, 409, { error: "Этот email уже зарегистрирован. Войдите в аккаунт." });
+      }
       const lastSent = codeRateLimit.get(email) || 0;
       if (Date.now() - lastSent < 60_000) {
         return sendJson(res, 429, { error: "Подождите 60 секунд перед повторной отправкой кода" });

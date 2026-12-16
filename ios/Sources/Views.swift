@@ -1620,8 +1620,9 @@ struct AuthView: View {
 
                         Button {
                             if isRegisterMode {
-                                auth.sendVerificationCode(email: email)
-                                withAnimation(.snappy) { showCodeStep = true }
+                                auth.sendVerificationCode(email: email) {
+                                    withAnimation(.snappy) { showCodeStep = true }
+                                }
                             } else {
                                 auth.login(email: email, password: password, publicKey: mesh.crypto.publicKeyBase64) { u, name, bio, av in
                                     mesh.myUsername = u

@@ -34,7 +34,7 @@ final class AuthManager: ObservableObject {
         email = ""
     }
 
-    func sendVerificationCode(email: String) {
+    func sendVerificationCode(email: String, onSent: (() -> Void)? = nil) {
         isLoading = true
         statusMessage = ""
         var req = URLRequest(url: URL(string: "\(baseURL)/api/send-code")!)
@@ -52,7 +52,8 @@ final class AuthManager: ObservableObject {
                    let errText = json["error"] as? String {
                     self?.statusMessage = errText
                 } else {
-                    self?.statusMessage = "✓ 6-значный код отправлен на \(email)"
+                    self?.statusMessage = ""
+                    onSent?()
                 }
             }
         }.resume()
