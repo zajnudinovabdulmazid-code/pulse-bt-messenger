@@ -109,11 +109,11 @@ final class MeshManager: NSObject, ObservableObject {
     private func setupOnlineRelay() {
         onlineRelay.onMessageReceived = { [weak self] id, fromUser, body in
             guard let self = self else { return }
-            let deliver: (String) -> Void = { plainText in
+            let deliverMessage: (String, Data?, Data?) -> Void = { plainText, imgData, audData in
                 let chatId = "online_\(fromUser)"
                 if !self.rooms.contains(where: { $0.id == chatId }) {
                     self.rooms.insert(
-                        ChatRoom(id: chatId, title: "@\(fromUser)", avatar: "🌐", isGroup: false, memberIds: [chatId], lastMessageText: plainText, lastMessageDate: Date(), supportsPhotos: false),
+                        ChatRoom(id: chatId, title: "@\(fromUser)", avatar: "🌐", isGroup: false, memberIds: [chatId], lastMessageText: plainText, lastMessageDate: Date(), supportsPhotos: true),
                         at: 0
                     )
                 }
@@ -123,7 +123,8 @@ final class MeshManager: NSObject, ObservableObject {
                     senderId: chatId,
                     senderName: "@\(fromUser)",
                     text: plainText,
-                    imageData: nil,
+                    imageData: imgData,
+                    audioData: audData,
                     timestamp: Date(),
                     isFromMe: false,
                     status: .delivered,
@@ -134,26 +135,52 @@ final class MeshManager: NSObject, ObservableObject {
                 self.voiceAndNotify.sendLocalNotification(title: "@\(fromUser)", body: plainText)
             }
 
-            if body.hasPrefix("E2E:") {
-                let b64 = String(body.dropFirst(4))
-                let tryDecrypt: () -> String? = {
-                    guard let cipher = Data(base64Encoded: b64),
-                          let plain = self.crypto.decrypt(cipher, peerId: fromUser, passphrase: ""),
-                          let str = String(data: plain, encoding: .utf8) else { return nil }
-                    return str
-                }
-                if self.crypto.hasECDHKey(for: fromUser), let dec = tryDecrypt() {
-                    deliver(dec)
+            let withPeerKey: (@escaping () -> Void) -> Void = { done in
+                if self.crypto.hasECDHKey(for: fromUser) {
+                    done()
                 } else {
                     self.onlineRelay.fetchUserProfile(username: fromUser) { prof in
                         if let pk = prof?.public_key, !pk.isEmpty {
                             _ = self.crypto.deriveSharedKey(peerId: fromUser, remotePublicKeyBase64: pk)
                         }
-                        deliver(tryDecrypt() ?? "🔒 Зашифрованное сообщение")
+                        done()
+                    }
+                }
+            }
+
+            if body.hasPrefix("E2E_VOICE:") {
+                let b64 = String(body.dropFirst("E2E_VOICE:".count))
+                withPeerKey {
+                    if let cipher = Data(base64Encoded: b64),
+                       let rawAudio = self.crypto.decrypt(cipher, peerId: fromUser, passphrase: "") {
+                        deliverMessage("Голосовое сообщение", nil, rawAudio)
+                    } else {
+                        deliverMessage("🔒 Зашифрованное голосовое", nil, nil)
+                    }
+                }
+            } else if body.hasPrefix("E2E_PHOTO:") {
+                let b64 = String(body.dropFirst("E2E_PHOTO:".count))
+                withPeerKey {
+                    if let cipher = Data(base64Encoded: b64),
+                       let rawImg = self.crypto.decrypt(cipher, peerId: fromUser, passphrase: "") {
+                        deliverMessage("Фото", rawImg, nil)
+                    } else {
+                        deliverMessage("🔒 Зашифрованное фото", nil, nil)
+                    }
+                }
+            } else if body.hasPrefix("E2E:") {
+                let b64 = String(body.dropFirst(4))
+                withPeerKey {
+                    if let cipher = Data(base64Encoded: b64),
+                       let plain = self.crypto.decrypt(cipher, peerId: fromUser, passphrase: ""),
+                       let str = String(data: plain, encoding: .utf8) {
+                        deliverMessage(str, nil, nil)
+                    } else {
+                        deliverMessage("🔒 Зашифрованное сообщение", nil, nil)
                     }
                 }
             } else {
-                deliver(body)
+                deliverMessage(body, nil, nil)
             }
         }
         onlineRelay.onAckReceived = { [weak self] id, delivered in
@@ -424,6 +451,29 @@ final class MeshManager: NSObject, ObservableObject {
         )
         appendMessage(msg)
 
+        if chatId.hasPrefix("online_") {
+            let targetUser = String(chatId.dropFirst("online_".count))
+            let sendEncVoice: () -> Void = {
+                if self.crypto.hasECDHKey(for: targetUser),
+                   let cipher = self.crypto.encrypt(audioData, peerId: targetUser, passphrase: "") {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: "E2E_VOICE:" + cipher.base64EncodedString())
+                } else if let cipher = self.crypto.encrypt(audioData, peerId: nil, passphrase: "") {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: "E2E_VOICE:" + cipher.base64EncodedString())
+                }
+            }
+            if crypto.hasECDHKey(for: targetUser) {
+                sendEncVoice()
+            } else {
+                onlineRelay.fetchUserProfile(username: targetUser) { [weak self] prof in
+                    if let pk = prof?.public_key, !pk.isEmpty {
+                        _ = self?.crypto.deriveSharedKey(peerId: targetUser, remotePublicKeyBase64: pk)
+                    }
+                    sendEncVoice()
+                }
+            }
+            return
+        }
+
         let packet = WirePacket(
             t: "voice",
             id: msgId,
@@ -593,6 +643,29 @@ final class MeshManager: NSObject, ObservableObject {
             expiresAt: expiresAt
         )
         appendMessage(msg)
+
+        if chatId.hasPrefix("online_") {
+            let targetUser = String(chatId.dropFirst("online_".count))
+            let sendEncPhoto: () -> Void = {
+                if self.crypto.hasECDHKey(for: targetUser),
+                   let cipher = self.crypto.encrypt(compressed, peerId: targetUser, passphrase: "") {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: "E2E_PHOTO:" + cipher.base64EncodedString())
+                } else if let cipher = self.crypto.encrypt(compressed, peerId: nil, passphrase: "") {
+                    self.onlineRelay.sendMessage(id: msgId, toUsername: targetUser, text: "E2E_PHOTO:" + cipher.base64EncodedString())
+                }
+            }
+            if crypto.hasECDHKey(for: targetUser) {
+                sendEncPhoto()
+            } else {
+                onlineRelay.fetchUserProfile(username: targetUser) { [weak self] prof in
+                    if let pk = prof?.public_key, !pk.isEmpty {
+                        _ = self?.crypto.deriveSharedKey(peerId: targetUser, remotePublicKeyBase64: pk)
+                    }
+                    sendEncPhoto()
+                }
+            }
+            return
+        }
 
         let packet = WirePacket(
             t: "photo",
