@@ -2,12 +2,11 @@ import SwiftUI
 import PhotosUI
 
 enum AppTab: Int, CaseIterable {
-    case chats, nearby, settings
+    case chats, settings
 
     var title: String {
         switch self {
         case .chats: return "Чаты"
-        case .nearby: return "Рядом"
         case .settings: return "Настройки"
         }
     }
@@ -15,7 +14,6 @@ enum AppTab: Int, CaseIterable {
     var icon: String {
         switch self {
         case .chats: return "bubble.left.and.bubble.right.fill"
-        case .nearby: return "dot.radiowaves.left.and.right"
         case .settings: return "gearshape.fill"
         }
     }
@@ -53,12 +51,6 @@ struct RootView: View {
                     .tag(AppTab.chats)
 
                     NavigationStack {
-                        NearbyView(nfc: nfc, onCreateGroup: { showCreateGroup = true })
-                    }
-                    .tabItem { Label(AppTab.nearby.title, systemImage: AppTab.nearby.icon) }
-                    .tag(AppTab.nearby)
-
-                    NavigationStack {
                         SettingsView(menuStyleRaw: $menuStyleRaw)
                     }
                     .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }
@@ -70,7 +62,6 @@ struct RootView: View {
                     Group {
                         switch selectedTab {
                         case .chats: NavigationStack { ChatsView(onCreateGroup: { showCreateGroup = true }) }
-                        case .nearby: NavigationStack { NearbyView(nfc: nfc, onCreateGroup: { showCreateGroup = true }) }
                         case .settings: NavigationStack { SettingsView(menuStyleRaw: $menuStyleRaw) }
                         }
                     }
@@ -216,21 +207,31 @@ struct ChatsView: View {
                 .listRowBackground(Color.tgSurface1Dark)
             }
 
-            // Pinned Global Channel + Active Chats
+            // Active Online Chats
             Section {
-                Button { openedRoom = globalRoom } label: {
-                    TgChatListRow(avatar: "📡", name: "Общий эфир", preview: "Все устройства рядом по Bluetooth", timestamp: Date(), isPinned: true)
-                }
-                .listRowBackground(Color.tgSurface1Dark)
-
-                ForEach(mesh.rooms) { room in
-                    Button { openedRoom = room } label: {
-                        TgChatListRow(avatar: room.avatar, name: room.title, preview: room.lastMessageText, timestamp: room.lastMessageDate, isPinned: false)
+                if mesh.rooms.isEmpty {
+                    VStack(spacing: 8) {
+                        Text("Пока нет чатов")
+                            .font(.tgContactName)
+                            .foregroundColor(.tgTextPrimaryDark)
+                        Text("Найди собеседника по @юзернейму через поиск сверху")
+                            .font(.tgMessagePreview)
+                            .foregroundColor(.tgTextSecondaryDark)
+                            .multilineTextAlignment(.center)
                     }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40)
                     .listRowBackground(Color.tgCanvasDark)
-                    .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                        Button(role: .destructive) { mesh.deleteRoom(chatId: room.id) } label: {
-                            Label("Удалить", systemImage: "trash")
+                } else {
+                    ForEach(mesh.rooms) { room in
+                        Button { openedRoom = room } label: {
+                            TgChatListRow(avatar: room.avatar, name: room.title, preview: room.lastMessageText, timestamp: room.lastMessageDate, isPinned: false)
+                        }
+                        .listRowBackground(Color.tgCanvasDark)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            Button(role: .destructive) { mesh.deleteRoom(chatId: room.id) } label: {
+                                Label("Удалить", systemImage: "trash")
+                            }
                         }
                     }
                 }
