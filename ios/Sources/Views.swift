@@ -11,10 +11,10 @@ enum AppTab: Int, CaseIterable {
         }
     }
 
-    var icon: String {
+    var assetIcon: String {
         switch self {
-        case .chats: return "bubble.left.and.bubble.right.fill"
-        case .settings: return "gearshape.fill"
+        case .chats: return "TgTabChats"
+        case .settings: return "TgTabSettings"
         }
     }
 }
@@ -43,11 +43,11 @@ struct RootView: View {
             if menuStyle == .liquidGlass {
                 TabView(selection: $selectedTab) {
                     NavigationStack { ChatsView() }
-                        .tabItem { Label(AppTab.chats.title, systemImage: AppTab.chats.icon) }
+                        .tabItem { Label(AppTab.chats.title, image: AppTab.chats.assetIcon) }
                         .tag(AppTab.chats)
 
                     NavigationStack { SettingsView(menuStyleRaw: $menuStyleRaw) }
-                        .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }
+                        .tabItem { Label(AppTab.settings.title, image: AppTab.settings.assetIcon) }
                         .tag(AppTab.settings)
                 }
                 .tint(.tgAccent)
@@ -67,7 +67,7 @@ struct RootView: View {
                             ForEach(AppTab.allCases, id: \.self) { tab in
                                 Button { selectedTab = tab } label: {
                                     VStack(spacing: 4) {
-                                        Image(systemName: tab.icon).font(.system(size: 20))
+                                        Image(tab.assetIcon).renderingMode(.template).resizable().scaledToFit().frame(width: 24, height: 24)
                                         Text(tab.title).font(.tgTabLabel)
                                     }
                                     .frame(maxWidth: .infinity)
@@ -341,10 +341,12 @@ struct ChatDetailView: View {
                     Rectangle().fill(Color.tgDividerDark).frame(height: 0.5)
                     HStack(spacing: 10) {
                         PhotosPicker(selection: $selectedPhotoItem, matching: .images) {
-                            Image(systemName: "paperclip")
-                                .font(.system(size: 21))
+                            Image("TgAttach")
+                                .renderingMode(.template)
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 24, height: 24)
                                 .foregroundColor(.tgTextSecondaryDark)
-                                .rotationEffect(.degrees(45))
                         }
                         .onChange(of: selectedPhotoItem) { newItem in
                             Task {
@@ -383,9 +385,18 @@ struct ChatDetailView: View {
                                     mesh.sendVoice(data, in: room.id, ttl: selectedTTL)
                                 }
                             } label: {
-                                Image(systemName: mesh.voiceAndNotify.isRecording ? "stop.circle.fill" : "mic.fill")
-                                    .font(.system(size: 22))
-                                    .foregroundColor(mesh.voiceAndNotify.isRecording ? .tgDestructive : .tgTextSecondaryDark)
+                                if mesh.voiceAndNotify.isRecording {
+                                    Image(systemName: "stop.circle.fill")
+                                        .font(.system(size: 24))
+                                        .foregroundColor(.tgDestructive)
+                                } else {
+                                    Image("TgMic")
+                                        .renderingMode(.template)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 24, height: 24)
+                                        .foregroundColor(.tgTextSecondaryDark)
+                                }
                             }
                         } else {
                             Button {
@@ -513,12 +524,12 @@ struct TelegramProfileView: View {
                             Text("в сети").font(.subheadline).foregroundColor(.tgAccentLight)
                         }
 
-                        // 4 Telegram Profile Action Buttons
+                        // 4 Telegram Profile Action Buttons (real Telegram iOS assets)
                         HStack(spacing: 10) {
-                            tgActionButton(icon: "message.fill", title: "Чат", action: onMessage)
-                            tgActionButton(icon: "phone.fill", title: "Звонок", action: {})
-                            tgActionButton(icon: "bell.fill", title: "Звук", action: {})
-                            tgActionButton(icon: "ellipsis", title: "Ещё", action: {})
+                            tgActionButton(asset: "TgProfileMessage", title: "Чат", action: onMessage)
+                            tgActionButton(asset: "TgProfileCall", title: "Звонок", action: {})
+                            tgActionButton(asset: "TgProfileMute", title: "Звук", action: {})
+                            tgActionButton(asset: "TgProfileMore", title: "Ещё", action: {})
                         }
                         .padding(.top, 6)
                     }
@@ -558,10 +569,14 @@ struct TelegramProfileView: View {
         }
     }
 
-    private func tgActionButton(icon: String, title: String, action: @escaping () -> Void) -> some View {
+    private func tgActionButton(asset: String, title: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: 5) {
-                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
+                Image(asset)
+                    .renderingMode(.template)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 22, height: 22)
                 Text(title).font(.caption2)
             }
             .foregroundColor(.tgAccentLight)
