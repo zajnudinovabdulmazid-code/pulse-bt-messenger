@@ -25,16 +25,61 @@ struct RootView: View {
     @State private var selectedTab: AppTab = .chats
 
     var body: some View {
-        TabView(selection: $selectedTab) {
-            NavigationStack { ChatsView() }
-                .tabItem { Label(AppTab.chats.title, image: AppTab.chats.assetIcon) }
-                .tag(AppTab.chats)
+        Group {
+            if #available(iOS 26.0, *) {
+                // iOS 26+: Native Liquid Glass TabView
+                TabView(selection: $selectedTab) {
+                    NavigationStack { ChatsView() }
+                        .tabItem { Label(AppTab.chats.title, image: AppTab.chats.assetIcon) }
+                        .tag(AppTab.chats)
 
-            NavigationStack { SettingsView() }
-                .tabItem { Label(AppTab.settings.title, image: AppTab.settings.assetIcon) }
-                .tag(AppTab.settings)
+                    NavigationStack { SettingsView() }
+                        .tabItem { Label(AppTab.settings.title, image: AppTab.settings.assetIcon) }
+                        .tag(AppTab.settings)
+                }
+                .tint(.tgAccent)
+            } else {
+                // iOS < 26: Floating Frosted Matte Capsule Bar (matches Figma mockup)
+                ZStack(alignment: .bottom) {
+                    Group {
+                        switch selectedTab {
+                        case .chats: NavigationStack { ChatsView() }
+                        case .settings: NavigationStack { SettingsView() }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                    HStack(spacing: 0) {
+                        ForEach(AppTab.allCases, id: \.self) { tab in
+                            Button {
+                                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                                    selectedTab = tab
+                                }
+                            } label: {
+                                VStack(spacing: 3) {
+                                    Image(tab.assetIcon)
+                                        .renderingMode(.template)
+                                        .resizable()
+                                        .scaledToFit()
+                                        .frame(width: 22, height: 22)
+                                    Text(tab.title).font(.tgTabLabel)
+                                }
+                                .frame(maxWidth: .infinity)
+                                .foregroundColor(selectedTab == tab ? .tgAccent : .tgTextSecondaryDark)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .frame(height: 60)
+                    .padding(.horizontal, 16)
+                    .background(.ultraThinMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.tgGlassStroke, lineWidth: 0.8))
+                    .shadow(color: .black.opacity(0.12), radius: 14, y: 4)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 10)
+                }
+            }
         }
-        .tint(.tgAccent)
         .onAppear {
             if !mesh.myUsername.isEmpty {
                 mesh.onlineRelay.connect(username: mesh.myUsername)
@@ -953,6 +998,7 @@ struct TelegramProfileView: View {
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 12)
                             }
+                            .buttonStyle(.plain)
                             Divider().background(Color.tgDividerDark).padding(.leading, 18)
                         }
 
@@ -980,6 +1026,7 @@ struct TelegramProfileView: View {
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 14)
                         }
+                        .buttonStyle(.plain)
 
                         Divider().background(Color.tgDividerDark).padding(.leading, 18)
 
@@ -994,6 +1041,7 @@ struct TelegramProfileView: View {
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 14)
                         }
+                        .buttonStyle(.plain)
                     }
                     .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .padding(.horizontal, 16)
@@ -1359,10 +1407,6 @@ struct AuthView: View {
                                         ZStack {
                                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                                 .fill(Color.tgSurface1Dark)
-                                                .overlay(
-                                                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                                                        .stroke(idx == code.count ? Color.tgAccent : Color.clear, lineWidth: 2)
-                                                )
                                             Text(ch)
                                                 .font(.system(size: 22, weight: .bold))
                                                 .foregroundColor(.tgTextPrimaryDark)
