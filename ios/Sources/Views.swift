@@ -1,4 +1,4 @@
-import SwiftUI
+﻿import SwiftUI
 import PhotosUI
 
 enum AppTab: Int, CaseIterable {
@@ -6,8 +6,8 @@ enum AppTab: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .chats: return "Чаты"
-        case .settings: return "Настройки"
+        case .chats: return "Р§Р°С‚С‹"
+        case .settings: return "РќР°СЃС‚СЂРѕР№РєРё"
         }
     }
 
@@ -125,7 +125,7 @@ struct TgMonogramAvatar: View {
                 .fill(LinearGradient(colors: [pair.0, pair.1], startPoint: .top, endPoint: .bottom))
             Text(initials)
                 .font(.system(size: size * 0.40, weight: .semibold, design: .rounded))
-                .foregroundColor(.white)
+                .foregroundColor(.tgTextPrimaryDark)
         }
         .frame(width: size, height: size)
     }
@@ -142,7 +142,7 @@ struct TgSettingsIcon: View {
                 .frame(width: 29, height: 29)
             Image(systemName: systemName)
                 .font(.system(size: 15, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundColor(.tgTextPrimaryDark)
         }
     }
 }
@@ -168,9 +168,9 @@ struct ChatsView: View {
                 Button {
                     withAnimation(.snappy) { showSearchField.toggle() }
                 } label: {
-                    Text("Изм.")
+                    Text("РР·Рј.")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundColor(.white)
+                        .foregroundColor(.tgTextPrimaryDark)
                         .padding(.horizontal, 14)
                         .frame(height: 36)
                         .tgGlassPill()
@@ -178,9 +178,9 @@ struct ChatsView: View {
 
                 Spacer()
 
-                Text("Чаты")
+                Text("Р§Р°С‚С‹")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(.tgTextPrimaryDark)
 
                 Spacer()
 
@@ -190,7 +190,7 @@ struct ChatsView: View {
                     } label: {
                         Image(systemName: "magnifyingglass")
                             .font(.system(size: 16, weight: .medium))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
                             .tgGlassCircle(size: 36)
                     }
 
@@ -199,7 +199,7 @@ struct ChatsView: View {
                     } label: {
                         Image(systemName: "square.and.pencil")
                             .font(.system(size: 16, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
                             .frame(width: 36, height: 36)
                             .background(Color.tgAccent, in: Circle())
                     }
@@ -215,9 +215,9 @@ struct ChatsView: View {
                 Image(systemName: "magnifyingglass")
                     .font(.system(size: 15))
                     .foregroundColor(.tgTextSecondaryDark)
-                TextField("Поиск по @username", text: $searchText)
+                TextField("РџРѕРёСЃРє РїРѕ @username", text: $searchText)
                     .font(.system(size: 16))
-                    .foregroundColor(.white)
+                    .foregroundColor(.tgTextPrimaryDark)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                 if !searchText.isEmpty {
@@ -243,7 +243,7 @@ struct ChatsView: View {
                     if !searchText.trimmingCharacters(in: .whitespaces).isEmpty {
                         // Global VPS Search Results
                         HStack {
-                            Text("ГЛОБАЛЬНЫЙ ПОИСК")
+                            Text("Р“Р›РћР‘РђР›Р¬РќР«Р™ РџРћРРЎРљ")
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(.tgTextSecondaryDark)
                             Spacer()
@@ -253,7 +253,7 @@ struct ChatsView: View {
                         .background(Color.tgSurface1Dark.opacity(0.6))
 
                         if mesh.onlineRelay.searchResults.isEmpty {
-                            Text("Никого не найдено")
+                            Text("РќРёРєРѕРіРѕ РЅРµ РЅР°Р№РґРµРЅРѕ")
                                 .font(.subheadline)
                                 .foregroundColor(.tgTextSecondaryDark)
                                 .padding(.vertical, 24)
@@ -268,7 +268,7 @@ struct ChatsView: View {
                                             HStack(spacing: 4) {
                                                 Text(user.display_name)
                                                     .font(.tgChatTitle)
-                                                    .foregroundColor(.white)
+                                                    .foregroundColor(.tgTextPrimaryDark)
                                                 if user.username.lowercased() == "pulse_creator" {
                                                     Image(systemName: "checkmark.seal.fill")
                                                         .font(.caption)
@@ -302,10 +302,10 @@ struct ChatsView: View {
                                 .scaledToFit()
                                 .frame(width: 52, height: 52)
                                 .foregroundColor(.tgTextSecondaryDark.opacity(0.45))
-                            Text("Нет чатов")
+                            Text("РќРµС‚ С‡Р°С‚РѕРІ")
                                 .font(.title3.weight(.semibold))
-                                .foregroundColor(.white)
-                            Text("Введите @username в поиске выше,\nчтобы найти собеседника и начать переписку")
+                                .foregroundColor(.tgTextPrimaryDark)
+                            Text("Р’РІРµРґРёС‚Рµ @username РІ РїРѕРёСЃРєРµ РІС‹С€Рµ,\nС‡С‚РѕР±С‹ РЅР°Р№С‚Рё СЃРѕР±РµСЃРµРґРЅРёРєР° Рё РЅР°С‡Р°С‚СЊ РїРµСЂРµРїРёСЃРєСѓ")
                                 .font(.subheadline)
                                 .foregroundColor(.tgTextSecondaryDark)
                                 .multilineTextAlignment(.center)
@@ -323,7 +323,7 @@ struct ChatsView: View {
                                 Button(role: .destructive) {
                                     mesh.rooms.removeAll { $0.id == room.id }
                                 } label: {
-                                    Label("Удалить чат", systemImage: "trash")
+                                    Label("РЈРґР°Р»РёС‚СЊ С‡Р°С‚", systemImage: "trash")
                                 }
                             }
 
@@ -386,7 +386,7 @@ struct TgChatListRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(room.title)
                         .font(.tgChatTitle)
-                        .foregroundColor(.white)
+                        .foregroundColor(.tgTextPrimaryDark)
                         .lineLimit(1)
                     Spacer()
                     if let last = lastMsg {
@@ -397,7 +397,7 @@ struct TgChatListRow: View {
                 }
 
                 HStack(alignment: .center) {
-                    Text(lastMsg?.text ?? "Нет сообщений")
+                    Text(lastMsg?.text ?? "РќРµС‚ СЃРѕРѕР±С‰РµРЅРёР№")
                         .font(.tgChatPreview)
                         .foregroundColor(.tgTextSecondaryDark)
                         .lineLimit(2)
@@ -453,7 +453,7 @@ struct ChatDetailView: View {
                     Button { dismiss() } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
                             .tgGlassCircle(size: 40)
                     }
 
@@ -463,9 +463,9 @@ struct ChatDetailView: View {
                         VStack(spacing: 1) {
                             Text(peerProfile?.display_name ?? room.title)
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                                 .lineLimit(1)
-                            Text(peerProfile?.statusText ?? "был(а) недавно")
+                            Text(peerProfile?.statusText ?? "Р±С‹Р»(Р°) РЅРµРґР°РІРЅРѕ")
                                 .font(.system(size: 12))
                                 .foregroundColor((peerProfile?.isOnlineNow == true) ? .tgAccentLight : .tgTextSecondaryDark)
                         }
@@ -488,8 +488,8 @@ struct ChatDetailView: View {
                 if showChatSearch {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundColor(.tgTextSecondaryDark)
-                        TextField("Искать в чате", text: $chatSearchQuery)
-                            .foregroundColor(.white)
+                        TextField("РСЃРєР°С‚СЊ РІ С‡Р°С‚Рµ", text: $chatSearchQuery)
+                            .foregroundColor(.tgTextPrimaryDark)
                             .autocorrectionDisabled()
                         Button {
                             chatSearchQuery = ""
@@ -513,10 +513,10 @@ struct ChatDetailView: View {
                             VStack(spacing: 8) {
                                 Spacer().frame(height: 110)
                                 VStack(spacing: 8) {
-                                    Text("Сообщений пока нет...")
+                                    Text("РЎРѕРѕР±С‰РµРЅРёР№ РїРѕРєР° РЅРµС‚...")
                                         .font(.system(size: 16, weight: .semibold))
-                                        .foregroundColor(.white)
-                                    Text("Отправьте сообщение,\nчтобы начать переписку")
+                                        .foregroundColor(.tgTextPrimaryDark)
+                                    Text("РћС‚РїСЂР°РІСЊС‚Рµ СЃРѕРѕР±С‰РµРЅРёРµ,\nС‡С‚РѕР±С‹ РЅР°С‡Р°С‚СЊ РїРµСЂРµРїРёСЃРєСѓ")
                                         .font(.system(size: 14))
                                         .foregroundColor(.tgTextSecondaryDark)
                                         .multilineTextAlignment(.center)
@@ -592,7 +592,7 @@ struct ChatDetailView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 22, height: 22)
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
                                     .tgGlassCircle(size: 40)
                             }
                             .onChange(of: selectedPhotoItem) { newItem in
@@ -615,19 +615,19 @@ struct ChatDetailView: View {
 
                                 Text(String(format: "%d:%02d", mesh.voiceAndNotify.recordingSeconds / 60, mesh.voiceAndNotify.recordingSeconds % 60))
                                     .font(.system(size: 16, weight: .semibold, design: .monospaced))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
 
                                 Spacer()
 
                                 if isVoiceLocked {
-                                    Text("Зафиксировано")
+                                    Text("Р—Р°С„РёРєСЃРёСЂРѕРІР°РЅРѕ")
                                         .font(.caption.weight(.medium))
                                         .foregroundColor(.tgAccentLight)
                                 } else {
                                     HStack(spacing: 4) {
                                         Image(systemName: "chevron.left")
                                             .font(.system(size: 11, weight: .semibold))
-                                        Text("Влево — отмена")
+                                        Text("Р’Р»РµРІРѕ вЂ” РѕС‚РјРµРЅР°")
                                             .font(.system(size: 13))
                                     }
                                     .foregroundColor(.tgTextSecondaryDark)
@@ -640,9 +640,9 @@ struct ChatDetailView: View {
                             .tgGlassPill()
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
-                            TextField("Сообщение", text: $inputText, axis: .vertical)
+                            TextField("РЎРѕРѕР±С‰РµРЅРёРµ", text: $inputText, axis: .vertical)
                                 .font(.system(size: 16))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                                 .lineLimit(1...5)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 9)
@@ -660,7 +660,7 @@ struct ChatDetailView: View {
                             } label: {
                                 Image(systemName: "arrow.up")
                                     .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
                                     .frame(width: 40, height: 40)
                                     .background(Color.tgAccent, in: Circle())
                             }
@@ -680,7 +680,7 @@ struct ChatDetailView: View {
                             } label: {
                                 Image(systemName: "arrow.up")
                                     .font(.system(size: 18, weight: .bold))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
                                     .frame(width: 40, height: 40)
                                     .background(Color.tgAccent, in: Circle())
                             }
@@ -700,7 +700,7 @@ struct ChatDetailView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 22, height: 22)
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
                                     .frame(width: mesh.voiceAndNotify.isRecording ? 52 : 40, height: mesh.voiceAndNotify.isRecording ? 52 : 40)
                                     .background(mesh.voiceAndNotify.isRecording ? Color.tgAccent : Color.tgGlassFill, in: Circle())
                                     .overlay(Circle().stroke(Color.tgGlassStroke, lineWidth: 0.6))
@@ -798,21 +798,21 @@ struct TgBubbleRow: View {
                 } else if let audio = msg.audioData {
                     Button { mesh.voiceAndNotify.playAudio(audio, messageId: msg.id) } label: {
                         HStack(spacing: 8) {
-                            Image(systemName: mesh.voiceAndNotify.playingMessageId == msg.id ? "stop.circle.fill" : "play.circle.fill").font(.system(size: 28)).foregroundColor(.white)
-                            Text("Голосовое сообщение").font(.tgBubbleBody).foregroundColor(.white)
+                            Image(systemName: mesh.voiceAndNotify.playingMessageId == msg.id ? "stop.circle.fill" : "play.circle.fill").font(.system(size: 28)).foregroundColor(.tgTextPrimaryDark)
+                            Text("Р“РѕР»РѕСЃРѕРІРѕРµ СЃРѕРѕР±С‰РµРЅРёРµ").font(.tgBubbleBody).foregroundColor(.tgTextPrimaryDark)
                         }
                     }
                 } else {
                     HStack(alignment: .bottom, spacing: 6) {
                         Text(msg.text)
                             .font(.tgBubbleBody)
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
                         HStack(spacing: 2) {
                             Text(msg.timestamp, style: .time)
                                 .font(.tgTimestampBubble)
                                 .foregroundColor(.white.opacity(0.62))
                             if msg.isFromMe {
-                                Text(msg.status == .delivered ? "✓✓" : "✓")
+                                Text(msg.status == .delivered ? "вњ“вњ“" : "вњ“")
                                     .font(.system(size: 11, weight: .semibold))
                                     .foregroundColor(.white.opacity(0.88))
                             }
@@ -874,35 +874,35 @@ struct TelegramProfileView: View {
                         HStack(spacing: 5) {
                             Text(liveProfile?.display_name ?? name)
                                 .font(.system(size: 26, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                             if isVerified || liveProfile?.verified == true {
                                 Image(systemName: "checkmark.seal.fill")
                                     .foregroundColor(.tgAccent)
                             }
                         }
-                        Text(liveProfile?.statusText ?? "был(а) недавно")
+                        Text(liveProfile?.statusText ?? "Р±С‹Р»(Р°) РЅРµРґР°РІРЅРѕ")
                             .font(.system(size: 14))
                             .foregroundColor((liveProfile?.isOnlineNow == true) ? .tgAccentLight : .tgTextSecondaryDark)
                     }
                     .padding(.top, 52)
 
-                    // 5 Working Telegram iOS 26 Action Buttons (звонок, видео, звук, поиск, ещё)
+                    // 5 Working Telegram iOS 26 Action Buttons (Р·РІРѕРЅРѕРє, РІРёРґРµРѕ, Р·РІСѓРє, РїРѕРёСЃРє, РµС‰С‘)
                     HStack(spacing: 8) {
-                        tgProfileBtn(asset: "TgProfileCall", title: "звонок") {
-                            alertMessage = "Аудиозвонки (WebRTC) появятся в следующем обновлении Pulse."
+                        tgProfileBtn(asset: "TgProfileCall", title: "Р·РІРѕРЅРѕРє") {
+                            alertMessage = "РђСѓРґРёРѕР·РІРѕРЅРєРё (WebRTC) РїРѕСЏРІСЏС‚СЃСЏ РІ СЃР»РµРґСѓСЋС‰РµРј РѕР±РЅРѕРІР»РµРЅРёРё Pulse."
                         }
-                        tgProfileBtn(system: "video.fill", title: "видео") {
-                            alertMessage = "Видеозвонки (WebRTC) появятся в следующем обновлении Pulse."
+                        tgProfileBtn(system: "video.fill", title: "РІРёРґРµРѕ") {
+                            alertMessage = "Р’РёРґРµРѕР·РІРѕРЅРєРё (WebRTC) РїРѕСЏРІСЏС‚СЃСЏ РІ СЃР»РµРґСѓСЋС‰РµРј РѕР±РЅРѕРІР»РµРЅРёРё Pulse."
                         }
                         tgProfileBtn(
                             asset: isMuted ? nil : "TgProfileMute",
                             system: isMuted ? "bell.slash.fill" : nil,
-                            title: isMuted ? "выкл." : "звук"
+                            title: isMuted ? "РІС‹РєР»." : "Р·РІСѓРє"
                         ) {
                             isMuted.toggle()
                             UserDefaults.standard.set(isMuted, forKey: muteKey)
                         }
-                        tgProfileBtn(asset: "TgProfileSearch", title: "поиск") {
+                        tgProfileBtn(asset: "TgProfileSearch", title: "РїРѕРёСЃРє") {
                             if let onSearch = onSearch {
                                 onSearch()
                             } else {
@@ -914,20 +914,20 @@ struct TelegramProfileView: View {
                                 UIPasteboard.general.string = "@\(username)"
                                 copied = true
                             } label: {
-                                Label("Скопировать @\(username)", systemImage: "doc.on.doc")
+                                Label("РЎРєРѕРїРёСЂРѕРІР°С‚СЊ @\(username)", systemImage: "doc.on.doc")
                             }
                             if let onClearHistory = onClearHistory {
                                 Button(role: .destructive) {
                                     onClearHistory()
                                 } label: {
-                                    Label("Удалить переписку", systemImage: "trash")
+                                    Label("РЈРґР°Р»РёС‚СЊ РїРµСЂРµРїРёСЃРєСѓ", systemImage: "trash")
                                 }
                             }
                             Button(role: isBlocked ? nil : .destructive) {
                                 isBlocked.toggle()
                                 UserDefaults.standard.set(isBlocked, forKey: blockKey)
                             } label: {
-                                Label(isBlocked ? "Разблокировать" : "Заблокировать", systemImage: isBlocked ? "hand.raised.slash" : "hand.raised")
+                                Label(isBlocked ? "Р Р°Р·Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ" : "Р—Р°Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ", systemImage: isBlocked ? "hand.raised.slash" : "hand.raised")
                             }
                         } label: {
                             VStack(spacing: 5) {
@@ -936,7 +936,7 @@ struct TelegramProfileView: View {
                                     .resizable()
                                     .scaledToFit()
                                     .frame(width: 22, height: 22)
-                                Text("ещё").font(.system(size: 11))
+                                Text("РµС‰С‘").font(.system(size: 11))
                             }
                             .foregroundColor(.tgAccentLight)
                             .frame(maxWidth: .infinity)
@@ -954,7 +954,7 @@ struct TelegramProfileView: View {
                                 copied = true
                             } label: {
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(copied ? "скопировано!" : "имя пользователя")
+                                    Text(copied ? "СЃРєРѕРїРёСЂРѕРІР°РЅРѕ!" : "РёРјСЏ РїРѕР»СЊР·РѕРІР°С‚РµР»СЏ")
                                         .font(.system(size: 13))
                                         .foregroundColor(.tgTextSecondaryDark)
                                     Text("@\(username)")
@@ -971,12 +971,12 @@ struct TelegramProfileView: View {
                         let shownBio = (liveProfile?.bio.isEmpty == false) ? (liveProfile?.bio ?? bio) : bio
                         if !shownBio.isEmpty {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text("о себе")
+                                Text("Рѕ СЃРµР±Рµ")
                                     .font(.system(size: 13))
                                     .foregroundColor(.tgTextSecondaryDark)
                                 Text(shownBio)
                                     .font(.system(size: 16))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.horizontal, 18)
@@ -985,7 +985,7 @@ struct TelegramProfileView: View {
                         }
 
                         Button(action: onMessage) {
-                            Text("Написать сообщение")
+                            Text("РќР°РїРёСЃР°С‚СЊ СЃРѕРѕР±С‰РµРЅРёРµ")
                                 .font(.system(size: 16))
                                 .foregroundColor(.tgAccentLight)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -999,7 +999,7 @@ struct TelegramProfileView: View {
                             isBlocked.toggle()
                             UserDefaults.standard.set(isBlocked, forKey: blockKey)
                         } label: {
-                            Text(isBlocked ? "Разблокировать" : "Заблокировать")
+                            Text(isBlocked ? "Р Р°Р·Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ" : "Р—Р°Р±Р»РѕРєРёСЂРѕРІР°С‚СЊ")
                                 .font(.system(size: 16))
                                 .foregroundColor(isBlocked ? .tgAccentLight : .tgDestructive)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1017,7 +1017,7 @@ struct TelegramProfileView: View {
             Button { dismiss() } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundColor(.tgTextPrimaryDark)
                     .tgGlassCircle(size: 40)
             }
             .padding(.leading, 16)
@@ -1034,7 +1034,7 @@ struct TelegramProfileView: View {
             get: { alertMessage != nil },
             set: { if !$0 { alertMessage = nil } }
         )) {
-            Button("ОК", role: .cancel) {}
+            Button("РћРљ", role: .cancel) {}
         } message: {
             Text(alertMessage ?? "")
         }
@@ -1080,19 +1080,19 @@ struct SettingsView: View {
 
             ScrollView {
                 VStack(spacing: 16) {
-                    // Top Bar: QR (left) | Изм. (right) — matches photo_25
+                    // Top Bar: QR (left) | РР·Рј. (right) вЂ” matches photo_25
                     HStack {
                         Button {} label: {
                             Image(systemName: "qrcode")
                                 .font(.system(size: 17))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                                 .tgGlassCircle(size: 38)
                         }
                         Spacer()
                         Button { showEditProfile = true } label: {
-                            Text("Изм.")
+                            Text("РР·Рј.")
                                 .font(.system(size: 16, weight: .medium))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                                 .padding(.horizontal, 16)
                                 .frame(height: 38)
                                 .tgGlassPill()
@@ -1101,7 +1101,7 @@ struct SettingsView: View {
                     .padding(.horizontal, 16)
                     .padding(.top, 6)
 
-                    // Centered 96pt Avatar + Name + @username • email (matches photo_25)
+                    // Centered 96pt Avatar + Name + @username вЂў email (matches photo_25)
                     VStack(spacing: 8) {
                         if let data = mesh.myAvatarPhotoData, let img = UIImage(data: data) {
                             Image(uiImage: img).resizable().scaledToFill().frame(width: 96, height: 96).clipShape(Circle())
@@ -1111,27 +1111,27 @@ struct SettingsView: View {
                         HStack(spacing: 5) {
                             Text(mesh.myName)
                                 .font(.system(size: 24, weight: .bold))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                             if mesh.myUsername.lowercased() == "pulse_creator" {
                                 Image(systemName: "checkmark.seal.fill").foregroundColor(.tgAccent)
                             }
                         }
                         if !mesh.myUsername.isEmpty {
-                            Text("@\(mesh.myUsername) • \(auth.email)")
+                            Text("@\(mesh.myUsername) вЂў \(auth.email)")
                                 .font(.system(size: 14))
                                 .foregroundColor(.tgTextSecondaryDark)
                         }
                     }
                     .padding(.bottom, 4)
 
-                    // Card 1: Изменить фотографию / профиль (26pt radius — matches photo_25)
+                    // Card 1: РР·РјРµРЅРёС‚СЊ С„РѕС‚РѕРіСЂР°С„РёСЋ / РїСЂРѕС„РёР»СЊ (26pt radius вЂ” matches photo_25)
                     Button { showEditProfile = true } label: {
                         HStack(spacing: 14) {
                             Image(systemName: "camera.badge.ellipsis")
                                 .font(.system(size: 20))
                                 .foregroundColor(.tgAccentLight)
                                 .frame(width: 29)
-                            Text("Изменить фотографию и профиль")
+                            Text("РР·РјРµРЅРёС‚СЊ С„РѕС‚РѕРіСЂР°С„РёСЋ Рё РїСЂРѕС„РёР»СЊ")
                                 .font(.system(size: 16))
                                 .foregroundColor(.tgAccentLight)
                             Spacer()
@@ -1143,13 +1143,13 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
 
-                    // Card 2: Мой профиль (matches photo_25)
+                    // Card 2: РњРѕР№ РїСЂРѕС„РёР»СЊ (matches photo_25)
                     Button { showEditProfile = true } label: {
                         HStack(spacing: 14) {
                             TgSettingsIcon(systemName: "person.crop.circle.fill", color: .red)
-                            Text("Мой профиль")
+                            Text("РњРѕР№ РїСЂРѕС„РёР»СЊ")
                                 .font(.system(size: 16))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 13, weight: .semibold))
@@ -1162,16 +1162,16 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .padding(.horizontal, 16)
 
-                    // Card 3: Оформление и Меню
+                    // Card 3: РћС„РѕСЂРјР»РµРЅРёРµ Рё РњРµРЅСЋ
                     VStack(spacing: 0) {
                         HStack(spacing: 14) {
                             TgSettingsIcon(systemName: "paintbrush.fill", color: .purple)
-                            Text("Тема").font(.system(size: 16)).foregroundColor(.white)
+                            Text("РўРµРјР°").font(.system(size: 16)).foregroundColor(.tgTextPrimaryDark)
                             Spacer()
                             Picker("", selection: $colorSchemeRaw) {
-                                Text("Тёмная").tag("dark")
-                                Text("Светлая").tag("light")
-                                Text("Системная").tag("system")
+                                Text("РўС‘РјРЅР°СЏ").tag("dark")
+                                Text("РЎРІРµС‚Р»Р°СЏ").tag("light")
+                                Text("РЎРёСЃС‚РµРјРЅР°СЏ").tag("system")
                             }
                             .tint(.tgTextSecondaryDark)
                         }
@@ -1181,7 +1181,7 @@ struct SettingsView: View {
 
                         HStack(spacing: 14) {
                             TgSettingsIcon(systemName: "rectangle.dock", color: .tgAccent)
-                            Text("Меню").font(.system(size: 16)).foregroundColor(.white)
+                            Text("РњРµРЅСЋ").font(.system(size: 16)).foregroundColor(.tgTextPrimaryDark)
                             Spacer()
                             Picker("", selection: $menuStyleRaw) {
                                 ForEach(MenuStyleOption.allCases) { opt in Text(opt.title).tag(opt.rawValue) }
@@ -1193,7 +1193,7 @@ struct SettingsView: View {
                     .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .padding(.horizontal, 16)
 
-                    // Card 4: Облачный бэкап (Zero-Knowledge)
+                    // Card 4: РћР±Р»Р°С‡РЅС‹Р№ Р±СЌРєР°Рї (Zero-Knowledge)
                     VStack(spacing: 0) {
                         Button {
                             if let data = mesh.exportHistoryData() {
@@ -1202,7 +1202,7 @@ struct SettingsView: View {
                         } label: {
                             HStack(spacing: 14) {
                                 TgSettingsIcon(systemName: "icloud.and.arrow.up.fill", color: .tgOnline)
-                                Text("Сохранить бэкап в облако").font(.system(size: 16)).foregroundColor(.white)
+                                Text("РЎРѕС…СЂР°РЅРёС‚СЊ Р±СЌРєР°Рї РІ РѕР±Р»Р°РєРѕ").font(.system(size: 16)).foregroundColor(.tgTextPrimaryDark)
                                 Spacer()
                             }
                             .padding(.horizontal, 18).padding(.vertical, 12)
@@ -1218,7 +1218,7 @@ struct SettingsView: View {
                         } label: {
                             HStack(spacing: 14) {
                                 TgSettingsIcon(systemName: "icloud.and.arrow.down.fill", color: .cyan)
-                                Text("Восстановить из бэкапа").font(.system(size: 16)).foregroundColor(.white)
+                                Text("Р’РѕСЃСЃС‚Р°РЅРѕРІРёС‚СЊ РёР· Р±СЌРєР°РїР°").font(.system(size: 16)).foregroundColor(.tgTextPrimaryDark)
                                 Spacer()
                             }
                             .padding(.horizontal, 18).padding(.vertical, 12)
@@ -1228,14 +1228,14 @@ struct SettingsView: View {
                     .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .padding(.horizontal, 16)
 
-                    // Card 5: Выход
+                    // Card 5: Р’С‹С…РѕРґ
                     if auth.isAuthenticated {
                         Button {
                             auth.logout()
                         } label: {
                             HStack(spacing: 14) {
                                 TgSettingsIcon(systemName: "rectangle.portrait.and.arrow.right", color: .tgDestructive)
-                                Text("Выйти из аккаунта")
+                                Text("Р’С‹Р№С‚Рё РёР· Р°РєРєР°СѓРЅС‚Р°")
                                     .font(.system(size: 16))
                                     .foregroundColor(.tgDestructive)
                                 Spacer()
@@ -1283,7 +1283,7 @@ struct EditProfileSheet: View {
                                 } else {
                                     TgMonogramAvatar(name: nameInput.isEmpty ? mesh.myName : nameInput, size: 84)
                                 }
-                                Text("Выбрать фото").font(.subheadline).foregroundColor(.tgAccentLight)
+                                Text("Р’С‹Р±СЂР°С‚СЊ С„РѕС‚Рѕ").font(.subheadline).foregroundColor(.tgAccentLight)
                             }
                         }
                         Spacer()
@@ -1291,15 +1291,15 @@ struct EditProfileSheet: View {
                     .listRowBackground(Color.clear)
                 }
 
-                Section("Данные профиля") {
-                    TextField("Имя", text: $nameInput)
+                Section("Р”Р°РЅРЅС‹Рµ РїСЂРѕС„РёР»СЏ") {
+                    TextField("РРјСЏ", text: $nameInput)
                     HStack {
                         Text("@").foregroundColor(.tgTextSecondaryDark)
                         TextField("username", text: $usernameInput)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
-                    TextField("О себе", text: $bioInput)
+                    TextField("Рћ СЃРµР±Рµ", text: $bioInput)
                 }
                 .listRowBackground(Color.tgSurface1Dark)
 
@@ -1310,12 +1310,12 @@ struct EditProfileSheet: View {
             }
             .scrollContentBackground(.hidden)
             .background(Color.tgCanvasDark)
-            .navigationTitle("Изменить профиль")
+            .navigationTitle("РР·РјРµРЅРёС‚СЊ РїСЂРѕС„РёР»СЊ")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Отмена") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button("РћС‚РјРµРЅР°") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Готово") {
+                    Button("Р“РѕС‚РѕРІРѕ") {
                         let clean = usernameInput.trimmingCharacters(in: CharacterSet(charactersIn: "@ ")).lowercased()
                         mesh.myName = nameInput
                         mesh.myUsername = clean
@@ -1368,16 +1368,16 @@ struct AuthView: View {
                             .frame(width: 72, height: 72)
                         Image(systemName: "waveform.path.ecg")
                             .font(.system(size: 32, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
                     }
 
-                    Text(isRegisterMode ? "Регистрация в Pulse" : "Вход в Pulse")
+                    Text(isRegisterMode ? "Р РµРіРёСЃС‚СЂР°С†РёСЏ РІ Pulse" : "Р’С…РѕРґ РІ Pulse")
                         .font(.title2.bold())
-                        .foregroundColor(.white)
+                        .foregroundColor(.tgTextPrimaryDark)
 
                     Picker("", selection: $isRegisterMode) {
-                        Text("Регистрация").tag(true)
-                        Text("Вход").tag(false)
+                        Text("Р РµРіРёСЃС‚СЂР°С†РёСЏ").tag(true)
+                        Text("Р’С…РѕРґ").tag(false)
                     }
                     .pickerStyle(.segmented)
 
@@ -1388,27 +1388,27 @@ struct AuthView: View {
                             .autocorrectionDisabled()
                             .padding(14)
                             .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
 
-                        SecureField("Пароль (мин. 6 символов)", text: $password)
+                        SecureField("РџР°СЂРѕР»СЊ (РјРёРЅ. 6 СЃРёРјРІРѕР»РѕРІ)", text: $password)
                             .padding(14)
                             .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
 
                         if isRegisterMode {
                             HStack(spacing: 10) {
-                                TextField("Код (6 цифр)", text: $code)
+                                TextField("РљРѕРґ (6 С†РёС„СЂ)", text: $code)
                                     .keyboardType(.numberPad)
                                     .padding(14)
                                     .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .foregroundColor(.white)
+                                    .foregroundColor(.tgTextPrimaryDark)
 
                                 Button {
                                     auth.sendVerificationCode(email: email)
                                 } label: {
-                                    Text("Код")
+                                    Text("РљРѕРґ")
                                         .font(.subheadline.bold())
-                                        .foregroundColor(.white)
+                                        .foregroundColor(.tgTextPrimaryDark)
                                         .padding(.horizontal, 16).padding(.vertical, 14)
                                         .background(Color.tgAccent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                 }
@@ -1420,12 +1420,12 @@ struct AuthView: View {
                                 .autocorrectionDisabled()
                                 .padding(14)
                                 .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
 
-                            TextField("Имя", text: $displayName)
+                            TextField("РРјСЏ", text: $displayName)
                                 .padding(14)
                                 .background(Color.tgSurface1Dark, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                .foregroundColor(.white)
+                                .foregroundColor(.tgTextPrimaryDark)
                         }
                     }
 
@@ -1462,7 +1462,7 @@ struct AuthView: View {
                         HStack {
                             Spacer()
                             if auth.isLoading { ProgressView().tint(.white) }
-                            else { Text(isRegisterMode ? "Создать аккаунт" : "Войти").font(.headline).foregroundColor(.white) }
+                            else { Text(isRegisterMode ? "РЎРѕР·РґР°С‚СЊ Р°РєРєР°СѓРЅС‚" : "Р’РѕР№С‚Рё").font(.headline).foregroundColor(.tgTextPrimaryDark) }
                             Spacer()
                         }
                         .padding(.vertical, 15)
@@ -1475,3 +1475,4 @@ struct AuthView: View {
         }
     }
 }
+

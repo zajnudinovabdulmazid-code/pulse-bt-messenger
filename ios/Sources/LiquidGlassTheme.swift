@@ -1,37 +1,69 @@
 import SwiftUI
+import UIKit
 
-// MARK: - Telegram iOS 26 (Liquid Glass OLED Black) Exact Palette
+// MARK: - Dynamic Color Helper (Adapts Automatically to Dark / Light / System)
+private func dynamicColor(dark: UIColor, light: UIColor) -> Color {
+    Color(UIColor { trait in
+        trait.userInterfaceStyle == .dark ? dark : light
+    })
+}
+
+// MARK: - Telegram iOS 26 (Adaptive OLED Black + Crisp Light Mode)
 extension Color {
     // Primary Brand Accent (Telegram Blue #3390EC)
     static let tgAccent = Color(red: 0.200, green: 0.565, blue: 0.925)
-    static let tgAccentLight = Color(red: 0.353, green: 0.678, blue: 0.980)
+    static let tgAccentLight = dynamicColor(
+        dark: UIColor(red: 0.353, green: 0.678, blue: 0.980, alpha: 1),
+        light: UIColor(red: 0.000, green: 0.478, blue: 1.000, alpha: 1)
+    )
 
-    // OLED Pure Black Canvas & Elevated Cards (#000000 / #1C1C1E / #2C2C2E)
-    static let tgCanvasDark = Color.black
-    static let tgSurface1Dark = Color(red: 0.110, green: 0.110, blue: 0.118) // #1C1C1E
-    static let tgSurface2Dark = Color(red: 0.173, green: 0.173, blue: 0.180) // #2C2C2E
-    static let tgGlassFill = Color(white: 0.16, opacity: 0.82)
-    static let tgGlassStroke = Color.white.opacity(0.14)
+    // Adaptive Canvas & Elevated Cards
+    static let tgCanvasDark = dynamicColor(
+        dark: .black,
+        light: UIColor(red: 0.949, green: 0.949, blue: 0.969, alpha: 1) // #F2F2F7
+    )
+    static let tgSurface1Dark = dynamicColor(
+        dark: UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1), // #1C1C1E
+        light: .white
+    )
+    static let tgSurface2Dark = dynamicColor(
+        dark: UIColor(red: 0.173, green: 0.173, blue: 0.180, alpha: 1), // #2C2C2E
+        light: UIColor(red: 0.922, green: 0.922, blue: 0.941, alpha: 1) // #EBEBF0
+    )
+    static let tgGlassFill = dynamicColor(
+        dark: UIColor(white: 0.16, alpha: 0.84),
+        light: UIColor(white: 1.0, alpha: 0.88)
+    )
+    static let tgGlassStroke = dynamicColor(
+        dark: UIColor(white: 1.0, alpha: 0.14),
+        light: UIColor(white: 0.0, alpha: 0.08)
+    )
 
-    // Light Theme Fallbacks
-    static let tgCanvasLight = Color(red: 0.949, green: 0.949, blue: 0.969)
-    static let tgSurface1Light = Color.white
-    static let tgSurface2Light = Color(red: 0.933, green: 0.933, blue: 0.941)
-
-    // Text Hierarchy
-    static let tgTextPrimaryDark = Color.white
-    static let tgTextSecondaryDark = Color(red: 0.557, green: 0.557, blue: 0.576) // #8E8E93
-    static let tgTextPrimaryLight = Color.black
-    static let tgTextSecondaryLight = Color(red: 0.557, green: 0.557, blue: 0.576)
+    // Adaptive Text Hierarchy
+    static let tgTextPrimaryDark = dynamicColor(dark: .white, light: .black)
+    static let tgTextSecondaryDark = dynamicColor(
+        dark: UIColor(red: 0.557, green: 0.557, blue: 0.576, alpha: 1),
+        light: UIColor(red: 0.427, green: 0.427, blue: 0.447, alpha: 1)
+    )
 
     // Semantic
     static let tgOnline = Color(red: 0.204, green: 0.780, blue: 0.349)
-    static let tgDestructive = Color(red: 1.0, green: 0.271, blue: 0.227) // #FF453A
-    static let tgDividerDark = Color(white: 0.22, opacity: 0.65)
+    static let tgDestructive = Color(red: 1.0, green: 0.271, blue: 0.227)
+    static let tgDividerDark = dynamicColor(
+        dark: UIColor(white: 0.22, alpha: 0.65),
+        light: UIColor(white: 0.0, alpha: 0.10)
+    )
 
-    // Chat Bubbles (Telegram iOS Dark)
-    static let tgBubbleOutgoing = Color(red: 0.169, green: 0.322, blue: 0.471) // #2B5278
-    static let tgBubbleIncoming = Color(red: 0.110, green: 0.110, blue: 0.118) // #1C1C1E
+    // Chat Bubbles (Adaptive Dark & Light)
+    static let tgBubbleOutgoing = dynamicColor(
+        dark: UIColor(red: 0.169, green: 0.322, blue: 0.471, alpha: 1), // #2B5278
+        light: UIColor(red: 0.200, green: 0.565, blue: 0.925, alpha: 1) // #3390EC
+    )
+    static let tgBubbleIncoming = dynamicColor(
+        dark: UIColor(red: 0.110, green: 0.110, blue: 0.118, alpha: 1), // #1C1C1E
+        light: .white
+    )
+    static let tgBubbleIncomingText = dynamicColor(dark: .white, light: .black)
 }
 
 // MARK: - Typography
@@ -45,7 +77,7 @@ extension Font {
     static let tgTabLabel = Font.system(size: 10, weight: .medium)
 }
 
-// MARK: - Liquid Glass Pill & Circle Modifiers (iOS 26 Telegram Style)
+// MARK: - Liquid Glass Pill & Circle Modifiers (Adaptive Dark & Light)
 struct TgGlassPill: ViewModifier {
     func body(content: Content) -> some View {
         content
