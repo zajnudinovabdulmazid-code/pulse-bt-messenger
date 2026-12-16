@@ -55,7 +55,14 @@ final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDele
                 self.recTimer?.invalidate()
                 self.recTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
                     DispatchQueue.main.async {
-                        self?.recordingSeconds += 1
+                        guard let self = self else { return }
+                        self.recordingSeconds += 1
+                        if self.recordingSeconds >= 1800 { // Max 30 minutes
+                            self.recTimer?.invalidate()
+                            self.recTimer = nil
+                            self.recorder?.stop()
+                            self.isRecording = false
+                        }
                     }
                 }
             }

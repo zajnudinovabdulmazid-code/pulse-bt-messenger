@@ -879,9 +879,9 @@ struct TgBubbleRow: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 // Telegram-style 26-bar voice waveform spectrogram
                                 HStack(alignment: .center, spacing: 2.5) {
-                                    let seed = abs(msg.id.hashValue)
                                     ForEach(0..<26, id: \.self) { i in
-                                        let h = CGFloat(6 + ((seed &+ i &* 37 &+ (audio.count % 19)) % 18))
+                                        let raw: Int = (abs(msg.id.hashValue) &+ (i &* 37) &+ (audio.count % 19)) % 18
+                                        let h: CGFloat = CGFloat(6 + abs(raw))
                                         Capsule()
                                             .fill(msg.isFromMe ? Color.white.opacity(isPlaying ? 0.95 : 0.65) : Color.tgAccent.opacity(isPlaying ? 0.95 : 0.55))
                                             .frame(width: 2.5, height: h)
