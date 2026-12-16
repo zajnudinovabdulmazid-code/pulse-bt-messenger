@@ -49,11 +49,15 @@ final class VoiceAndNotifyManager: NSObject, ObservableObject, AVAudioPlayerDele
             recorder = try AVAudioRecorder(url: url, settings: settings)
             recorder?.record()
             currentRecordingURL = url
-            isRecording = true
-            recordingSeconds = 0
-            recTimer?.invalidate()
-            recTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
-                self?.recordingSeconds += 1
+            DispatchQueue.main.async {
+                self.isRecording = true
+                self.recordingSeconds = 0
+                self.recTimer?.invalidate()
+                self.recTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                    DispatchQueue.main.async {
+                        self?.recordingSeconds += 1
+                    }
+                }
             }
         } catch {
             isRecording = false

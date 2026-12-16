@@ -450,12 +450,16 @@ struct ChatDetailView: View {
             VStack(spacing: 0) {
                 // Floating Telegram iOS 26 Liquid Glass Header (Back pill | Title+Status pill | Avatar circle)
                 HStack(spacing: 10) {
-                    Button { dismiss() } label: {
+                    Button {
+                        if !mesh.voiceAndNotify.isRecording { dismiss() }
+                    } label: {
                         Image(systemName: "chevron.left")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundColor(.tgTextPrimaryDark)
+                            .opacity(mesh.voiceAndNotify.isRecording ? 0.35 : 1.0)
                             .tgGlassCircle(size: 40)
                     }
+                    .disabled(mesh.voiceAndNotify.isRecording)
 
                     Spacer()
 
@@ -860,12 +864,49 @@ struct TgBubbleRow: View {
                 if let data = msg.imageData, let uiImg = UIImage(data: data) {
                     Image(uiImage: uiImg).resizable().scaledToFill().frame(maxWidth: 240, maxHeight: 240).clipShape(RoundedRectangle(cornerRadius: 16))
                 } else if let audio = msg.audioData {
+                    let isPlaying = mesh.voiceAndNotify.playingMessageId == msg.id
                     Button { mesh.voiceAndNotify.playAudio(audio, messageId: msg.id) } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: mesh.voiceAndNotify.playingMessageId == msg.id ? "stop.circle.fill" : "play.circle.fill").font(.system(size: 28)).foregroundColor(.white)
-                            Text("Голосовое сообщение").font(.tgBubbleBody).foregroundColor(.white)
+                        HStack(spacing: 10) {
+                            ZStack {
+                                Circle()
+                                    .fill(msg.isFromMe ? Color.white : Color.tgAccent)
+                                    .frame(width: 38, height: 38)
+                                Image(systemName: isPlaying ? "pause.fill" : "play.fill")
+                                    .font(.system(size: 16, weight: .bold))
+                                    .foregroundColor(msg.isFromMe ? .tgAccent : .white)
+                                    .offset(x: isPlaying ? 0 : 1.5)
+                            }
+                            VStack(alignment: .leading, spacing: 5) {
+                                // Telegram-style 26-bar voice waveform spectrogram
+                                HStack(alignment: .center, spacing: 2.5) {
+                                    let seed = abs(msg.id.hashValue)
+                                    ForEach(0..<26, id: \.self) { i in
+                                        let h = CGFloat(6 + ((seed &+ i &* 37 &+ (audio.count % 19)) % 18))
+                                        Capsule()
+                                            .fill(msg.isFromMe ? Color.white.opacity(isPlaying ? 0.95 : 0.65) : Color.tgAccent.opacity(isPlaying ? 0.95 : 0.55))
+                                            .frame(width: 2.5, height: h)
+                                    }
+                                }
+                                .frame(height: 24)
+                                HStack(spacing: 6) {
+                                    Text(String(format: "0:%02d", max(1, audio.count / 2200)))
+                                        .font(.system(size: 11, weight: .medium))
+                                        .foregroundColor(msg.isFromMe ? .white.opacity(0.75) : .tgTextSecondaryDark)
+                                    Spacer()
+                                    Text(msg.timestamp, style: .time)
+                                        .font(.tgTimestampBubble)
+                                        .foregroundColor(msg.isFromMe ? .white.opacity(0.68) : .tgTextSecondaryDark)
+                                    if msg.isFromMe {
+                                        Text(msg.status == .delivered ? "✓✓" : "✓")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundColor(.white.opacity(0.9))
+                                    }
+                                }
+                            }
+                            .frame(width: 156)
                         }
                     }
+                    .buttonStyle(.plain)
                 } else {
                     HStack(alignment: .bottom, spacing: 6) {
                         Text(msg.text)
