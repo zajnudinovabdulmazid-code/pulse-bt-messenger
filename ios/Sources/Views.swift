@@ -1160,8 +1160,8 @@ struct AuthView: View {
                         }
                     }
 
-                    if let err = auth.errorMessage {
-                        Text(err).font(.footnote).foregroundColor(.tgDestructive).multilineTextAlignment(.center)
+                    if !auth.statusMessage.isEmpty {
+                        Text(auth.statusMessage).font(.footnote).foregroundColor(.tgDestructive).multilineTextAlignment(.center)
                     }
 
                     Button {
